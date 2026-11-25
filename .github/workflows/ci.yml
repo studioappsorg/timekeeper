@@ -58,8 +58,7 @@ jobs:
       - run: npm run build
 
   browser:
-    # The main paths through the app in Chromium: the built web app against this server, with the
-    # stand-in ephemeralREST the server tests use.
+    # The main paths through the app in Chromium: setup, a booking type, and a customer booking.
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
@@ -95,6 +94,6 @@ jobs:
         run: shellcheck install/install.sh scripts/*.sh
       - name: Dry run, as people run it (piped into bash)
         run: |
-          bash install/install.sh --dry-run --dir "$RUNNER_TEMP/as" --domain astro.example.com < /dev/null
-          shellcheck "$RUNNER_TEMP/as/bookingstudio"
-          docker compose --project-directory "$RUNNER_TEMP/as" config --quiet
+          bash install/install.sh --dry-run --dir "$RUNNER_TEMP/bs" --domain booking.example.com < /dev/null
+          shellcheck "$RUNNER_TEMP/bs/bookingstudio"
+          docker compose --project-directory "$RUNNER_TEMP/bs" config --quiet

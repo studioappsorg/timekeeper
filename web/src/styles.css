@@ -621,3 +621,5 @@ tr.is-link:hover td { background: var(--ui-surface-hover); }
 .message-editor { width: 100%; }
 .message-preview { white-space: pre-wrap; font: inherit; margin: 0; }
 .event--short span { display: none; }
+.help-answer { margin-top: 10px; } details.card summary { cursor: pointer; }
+.steps .step__head { cursor: default; }

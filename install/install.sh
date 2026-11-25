@@ -6,7 +6,7 @@
 #
 # https://getstudioapps.com · https://github.com/studioappsorg/booking_studio
 #
-#   curl -fsSL https://astro.getstudioapps.com | sudo bash
+#   curl -fsSL https://booking.getstudioapps.com | sudo bash
 #
 # On a fresh Ubuntu or Debian server, this:
 #   1. installs Docker (if it isn't there),
@@ -17,8 +17,7 @@
 # Running it again is safe: it keeps your data and settings and updates the setup.
 #
 # Options (all optional; you're asked for anything missing):
-#   --domain astro.example.com  the address BookingStudio will live at
-#   --ephemeral URL             the ephemeralREST address (can be set later in Settings)
+#   --domain booking.example.com  the address BookingStudio will live at
 #   --email you@example.com     for certificate expiry notices from Let's Encrypt
 #   --dir /opt/bookingstudio  where it's installed
 #   --image IMAGE               the BookingStudio container image to run
@@ -33,7 +32,7 @@
 # Plain `sh` (dash on Ubuntu) can't run this script. Say so before it trips over Bash syntax.
 if [ -z "${BASH_VERSION:-}" ]; then
   echo "BookingStudio's installer needs bash. Run it like this:" >&2
-  echo "  curl -fsSL https://astro.getstudioapps.com | sudo bash" >&2
+  echo "  curl -fsSL https://booking.getstudioapps.com | sudo bash" >&2
   exit 1
 fi
 
@@ -46,7 +45,6 @@ trap 'printf "\nError: the installer stopped unexpectedly (line %s). Please repo
 # Built and published to GitHub's registry by .github/workflows/release.yml on each vX.Y.Z tag.
 DEFAULT_IMAGE="ghcr.io/studioappsorg/bookingstudio:latest"
 # Installs before 1.21.6 pulled from the build server's registry: moved to GitHub's, same tag.
-OLD_REGISTRY="registry.getstudioapps.com/bookingstudio"
 DEFAULT_DIR="/opt/bookingstudio"
 APP_UID=10001  # the container's bookingstudio user
 
@@ -82,14 +80,13 @@ usage() { sed -n '5,27p' "$0" 2>/dev/null | sed 's/^# \{0,1\}//'; }
 # ---------------------------------------------------------------------------
 
 parse_args() {
-  DOMAIN=""; ACME_EMAIL=""; DIR="$DEFAULT_DIR"; IMAGE=""; EPHEMERAL=""; HOSTED=""; YES=0; DRY_RUN=0; SKIP_DNS=0
+  DOMAIN=""; ACME_EMAIL=""; DIR="$DEFAULT_DIR"; IMAGE=""; YES=0; DRY_RUN=0; SKIP_DNS=0
   while [ $# -gt 0 ]; do
     case $1 in
       --domain) DOMAIN=${2:-}; shift 2 ;;
       --email) ACME_EMAIL=${2:-}; shift 2 ;;
       --dir) DIR=${2:-}; shift 2 ;;
       --image) IMAGE=${2:-}; shift 2 ;;
-      --ephemeral) EPHEMERAL=${2:-}; shift 2 ;;
       --yes|-y) YES=1; shift ;;
       --skip-dns-check) SKIP_DNS=1; shift ;;
       --dry-run) DRY_RUN=1; shift ;;
@@ -109,15 +106,12 @@ load_existing() {
         BOOKINGSTUDIO_DOMAIN) [ -n "$DOMAIN" ] || DOMAIN=$value ;;
         ACME_EMAIL) [ -n "$ACME_EMAIL" ] || ACME_EMAIL=$value ;;
         BOOKINGSTUDIO_IMAGE) [ -n "$IMAGE" ] || IMAGE=$value ;;
-        BOOKINGSTUDIO_EPHEMERAL_URL) [ -n "$EPHEMERAL" ] || EPHEMERAL=$value ;;
-        BOOKINGSTUDIO_HOSTED) [ -n "$HOSTED" ] || HOSTED=$value ;;
       esac
     done < "$DIR/.env"
     EXISTING=1
   else
     EXISTING=0
   fi
-  case $IMAGE in "$OLD_REGISTRY":*) IMAGE="${DEFAULT_IMAGE%:*}:${IMAGE##*:}" ;; esac
   [ -n "$IMAGE" ] || IMAGE=$DEFAULT_IMAGE
 }
 
@@ -125,7 +119,7 @@ check_system() {
   step "Checking this server"
   [ "$(uname -s)" = "Linux" ] || die "BookingStudio installs on Linux servers."
   if [ "$DRY_RUN" -eq 0 ] && [ "$(id -u)" -ne 0 ]; then
-    die "Run it as root: curl -fsSL https://astro.getstudioapps.com | sudo bash"
+    die "Run it as root: curl -fsSL https://booking.getstudioapps.com | sudo bash"
   fi
   case $(uname -m) in
     x86_64|amd64|aarch64|arm64) ;;
@@ -169,13 +163,13 @@ connections must be allowed), then run the installer again."
 choose_domain() {
   step "Your BookingStudio address"
   if [ -z "$DOMAIN" ]; then
-    if [ "$YES" -eq 1 ] || ! has_tty; then die "Give the address with --domain, e.g. --domain astro.yourname.com"; fi
-    say "BookingStudio needs its own address, like ${bold}astro.yourname.com${reset}."
+    if [ "$YES" -eq 1 ] || ! has_tty; then die "Give the address with --domain, e.g. --domain book.yourname.com"; fi
+    say "BookingStudio needs its own address, like ${bold}book.yourname.com${reset}."
     say "In your domain's DNS settings, add an ${bold}A record${reset} for it pointing to this server's IP address."
     while :; do
       DOMAIN=$(ask "Address" | tr '[:upper:]' '[:lower:]' | sed 's|^https\{0,1\}://||; s|/.*$||')
       valid_domain "$DOMAIN" && break
-      warn "That doesn't look like a domain name. Try something like astro.yourname.com"
+      warn "That doesn't look like a domain name. Try something like book.yourname.com"
     done
   fi
   valid_domain "$DOMAIN" || die "\"$DOMAIN\" isn't a valid domain name."
@@ -264,9 +258,6 @@ write_env() {
 BOOKINGSTUDIO_DOMAIN=$DOMAIN
 ACME_EMAIL=$ACME_EMAIL
 BOOKINGSTUDIO_IMAGE=$IMAGE
-BOOKINGSTUDIO_EPHEMERAL_URL=$EPHEMERAL
-# 1 for a hosted service: people who sign up never see ephemeralREST. Empty for your own install.
-BOOKINGSTUDIO_HOSTED=$HOSTED
 EOF
   chmod 600 "$DIR/.env"
 }
@@ -283,8 +274,6 @@ services:
     restart: unless-stopped
     environment:
       BOOKINGSTUDIO_BASE_URL: https://${BOOKINGSTUDIO_DOMAIN}
-      BOOKINGSTUDIO_EPHEMERAL_URL: ${BOOKINGSTUDIO_EPHEMERAL_URL:-}
-      BOOKINGSTUDIO_HOSTED: ${BOOKINGSTUDIO_HOSTED:-}
       # Only Caddy can reach the app, so its forwarded client addresses are trusted.
       BOOKINGSTUDIO_TRUSTED_PROXIES: "*"
     volumes:
@@ -392,7 +381,7 @@ backup() {
   compose exec -T app bookingstudio backup "/data/backups/snapshot-$stamp.db" >/dev/null
   file="backups/bookingstudio-$stamp.tar.gz"
   local parts=("backups/snapshot-$stamp.db")
-  # The secret key decrypts everyone's stored ephemeralREST keys: it goes with the database.
+  # The secret key decrypts stored passwords (email, calendars) and keys: it goes with the database.
   if [ -f data/secret.key ]; then parts+=(secret.key); fi
   tar -czf "$file" -C data "${parts[@]}"
   rm -f "data/backups/snapshot-$stamp.db"
@@ -413,8 +402,9 @@ restore() {
   work=$(mktemp -d)
   tar -xzf "$file" -C "$work"
   compose stop app
-  rm -f data/bookingstudio.db data/bookingstudio.db-wal data/bookingstudio.db-shm
-  cp "$work"/backups/snapshot-*.db data/bookingstudio.db
+  mkdir -p data/main/booking
+  rm -f data/main/booking/booking.db data/main/booking/booking.db-wal data/main/booking/booking.db-shm
+  cp "$work"/backups/snapshot-*.db data/main/booking/booking.db
   if [ -f "$work/secret.key" ]; then cp "$work/secret.key" data/secret.key && chmod 600 data/secret.key; fi
   chown -R 10001:10001 data
   rm -rf "$work"

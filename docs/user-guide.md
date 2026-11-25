@@ -1,0 +1,97 @@
+# BookingStudio user guide
+
+## Getting started
+
+1. **Create your login.** The first visit asks for your name, business name, email, password and
+   time zone. You're the owner.
+2. **Your hours.** Which days, and from when to when. Breaks and split days come later.
+3. **What people can book.** A name, a length, and how you'll meet.
+4. **Share your link.** That's it: customers can book.
+
+Then set up **Settings → Email** so customers get confirmations and reminders.
+
+## Availability
+
+- **Weekly hours.** Tick the days you work; add more than one period for breaks ("09:00–12:30" and
+  "13:30–17:00"). *Copy to weekdays after* repeats a day's hours. Hours are in your own time zone
+  (My account), and stay at the same clock time when daylight saving starts or ends.
+- **More than one schedule.** "Summer hours", "Clinic days": add a schedule, then choose it on the
+  booking types that should use it. One schedule is your default.
+- **Dates with different hours.** A late start, a short day, or a day off. These replace your
+  weekly hours for that date.
+- **Time off.** Leave, public holidays and blocked time. Bookings already in that time stay; you're
+  told about them so you can move them.
+- **Most bookings in a day.** A limit across all your booking types.
+- **Calendars that block times.** Connect your own calendar so customers can't book over other
+  appointments. Only times are read, never what an event is.
+  - *Google Calendar:* Settings → your calendar → *Secret address in iCal format*.
+  - *Outlook.com / Microsoft 365:* Calendar settings → Shared calendars → *Publish a calendar*, ICS link.
+  - *Apple iCloud, Fastmail, Nextcloud:* CalDAV, with an app-specific password.
+  Calendars are read every ten minutes, or straight away with *Read now*.
+- **See your bookings in your calendar.** Subscribe to your private feed address from Google,
+  Outlook or Apple Calendar. Anyone with the address can see your bookings, so keep it to yourself;
+  *Make a new address* turns the old one off.
+
+## Booking types
+
+Each booking type has its own link, `/book/<you>/<type>`, and is listed on your page `/book/<you>`
+unless you choose *Only by its own link*.
+
+| Setting | What it does |
+|---|---|
+| Length, and *customers may also choose* | 60 minutes, or a choice of 30/60/90 |
+| How you'll meet | In person (address), phone (you call them, or they call you), Jitsi video (a private room per booking), your own meeting link, or the customer says |
+| Least notice | Nothing can be booked sooner than this |
+| Furthest ahead | How far ahead customers can book |
+| Free time before / after | Kept clear around each booking |
+| Start times every | 15, 30 or 60 minutes, or the length |
+| Most a day | Of this booking type |
+| Booking form | Extra questions: short or long answers, choices, tick boxes, phone, date, time. *Birth details* adds date, time and place of birth |
+| I approve each booking first | Bookings wait for you; the customer is told when you approve or decline |
+| Instructions | Shown after booking and in emails: parking, what to bring |
+| Form to fill in beforehand | A FormStudio (or any) form link, in the confirmation |
+| Reminders | Up to two reminder emails |
+| Customers can cancel / reschedule online, up until | Their own changes, through the link in their emails |
+| Offer the newsletter | An unticked "Send me the newsletter" box (MailStudio) |
+
+Changing a booking type doesn't change bookings already made.
+
+## Bookings
+
+The home screen shows the week (or a list). Times are in your time zone. Owners can show one
+person or everyone. Requests waiting for approval are at the top.
+
+Open a booking to see the customer's answers and their own time, add team notes, **Move** it
+(owners can move it to someone else), **Cancel** it (with or without emailing them), or after the
+time, mark that they **didn't come**.
+
+**New booking** books for someone who rang or walked in. *Choose any time* books outside your
+published hours; nothing can ever be booked on top of another booking.
+
+## Customers
+
+Everyone who has booked, found by name, email or phone. Customers never need an account; they're
+recognised by email address. Owners can **remove a customer's details** for a privacy request:
+their bookings stay, without their name, email, phone or answers.
+
+## Settings
+
+- **Organisation:** name, website, logo, booking page colour, default time zone, week start, 12 or 24-hour times.
+- **Team:** add people (owners or team members). Someone leaving? *Switch off* keeps their bookings.
+- **Booking page:** your links, and the code to show the booking page in your website.
+- **Email:** your SMTP service (Postmark, SMTP2GO, Mailgun, AuthSMTP or any SMTP server). *Not sent yet* lists anything still being retried.
+- **Messages:** reword any email, or switch it off. `{placeholders}` fill in the booking's details.
+- **Integrations:** Sign in with Studio, MailStudio, your own Jitsi server, API keys and webhooks.
+- **Security:** require two-factor login for everyone.
+- **Backup:** download everything, or bookings and customers as CSV.
+- **Audit log:** who changed what, kept for a year.
+
+## Showing the booking page on your website
+
+```html
+<div data-bookingstudio="https://book.example.com/book/jane"></div>
+<script src="https://book.example.com/embed.js" async></script>
+```
+
+In WordPress, use a *Custom HTML* block. The frame grows to fit the page. Use `/book` for
+everyone, `/book/jane` for one person, or `/book/jane/consultation` for one booking type.

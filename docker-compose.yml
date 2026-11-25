@@ -1,0 +1,24 @@
+# BookingStudio ·
+# docker-compose.yml
+#
+# Development stack. Owners install with the one-line installer instead.
+#   docker compose up --build
+#
+# Copyright (c) 2026 Gavin Melhuish
+# MIT License; see LICENSE in the project root.
+# SPDX-License-Identifier: MIT
+
+services:
+  app:
+    build:
+      context: .
+      dockerfile: server/Dockerfile
+    ports:
+      - "8080:8080"
+    environment:
+      BOOKINGSTUDIO_BASE_URL: http://localhost:8080
+    volumes:
+      - data:/data
+
+volumes:
+  data:

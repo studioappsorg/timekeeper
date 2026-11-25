@@ -13,6 +13,7 @@ import type { JSX } from 'preact';
 import { navigate } from '../router';
 import { useIsOwner } from '../session';
 import { AuditTab } from '../settings/Audit';
+import { BackupTab } from '../settings/Backup';
 import { BookingPageTab } from '../settings/BookingPage';
 import { EmailTab, SendingProblems } from '../settings/Email';
 import { IntegrationsTab } from '../settings/Integrations';
@@ -37,6 +38,7 @@ const TABS: Tab[] = [
   { slug: 'messages', label: 'Messages', owner: true, render: () => <MessagesTab /> },
   { slug: 'integrations', label: 'Integrations', owner: true, render: () => <IntegrationsTab /> },
   { slug: 'security', label: 'Security', owner: true, render: () => <SecurityTab /> },
+  { slug: 'backup', label: 'Backup', owner: true, render: () => <BackupTab /> },
   { slug: 'audit', label: 'Audit log', owner: true, render: () => <AuditTab /> },
 ];
 

@@ -20,7 +20,7 @@ from typing import Annotated, Any, Literal
 from fastapi import APIRouter, Request, Response
 from pydantic import Field
 
-from .. import audit, calendars, ics, secretbox, store
+from .. import audit, calendars, ics, netguard, secretbox, store
 from ..db import now, transaction, utc_text
 from ..deps import Account, Db, UserPrincipal
 from ..errors import ProblemError, not_found
@@ -69,6 +69,7 @@ def add_source(
         raise ProblemError(422, "login-needed", "CalDAV calendars need a username and password", None)
     source_id = new_id("calendar")
     settings = request.app.state.settings
+    netguard.check(settings, url)
     with transaction(conn):
         conn.execute(
             "INSERT INTO calendar_sources (id, user_id, name, kind, url, username, password_enc, created_at)"

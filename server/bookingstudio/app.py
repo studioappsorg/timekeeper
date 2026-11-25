@@ -26,6 +26,7 @@ from .api import (
     calendars,
     customers,
     email,
+    export,
     integrations,
     me,
     organisation,
@@ -52,6 +53,7 @@ ROUTERS = (
     customers,
     calendars,
     integrations,
+    export,
     public,
 )
 

@@ -18,6 +18,8 @@ import { BookingDetail, NewBooking } from './BookingDetail';
 import { Bookings } from './Bookings';
 import { CustomerDetail, Customers } from './Customers';
 import { TypeEditor, Types } from './Types';
+import { Welcome } from './Welcome';
+import { Help } from './Help';
 import { NotFound } from './NotFound';
 import { SettingsPage } from './Settings';
 
@@ -33,6 +35,8 @@ const ROUTES: Array<[string, (p: Params) => JSX.Element]> = [
   ['/customers/:id', (p) => <CustomerDetail key={p.id} id={p.id!} />],
   ['/account', () => <Account />],
   ['/availability', () => <Availability />],
+  ['/welcome', () => <Welcome />],
+  ['/help', () => <Help />],
   ['/types', () => <Types />],
   ['/types/new', () => <TypeEditor key="new" />],
   ['/types/:id', (p) => <TypeEditor key={p.id} id={p.id} />],

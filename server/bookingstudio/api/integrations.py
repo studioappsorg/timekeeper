@@ -20,7 +20,7 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Request, Response
 from pydantic import Field, field_validator
 
-from .. import apikeys, audit, integrations, secretbox, store, studio
+from .. import apikeys, audit, integrations, netguard, secretbox, store, studio
 from ..db import now, transaction
 from ..deps import Account, Db, OwnerPrincipal
 from ..errors import ProblemError, not_found
@@ -93,6 +93,7 @@ class MailStudioIn(Strict):
 def put_mailstudio(body: MailStudioIn, request: Request, conn: Db, person: OwnerPrincipal) -> dict[str, Any]:
     """Checked straight away: the key must work and the list must exist."""
     settings = request.app.state.settings
+    netguard.check(settings, body.url)
     old = store.get(conn, "mailstudio") or {}
     key = secretbox.encrypt(settings, body.api_key) if body.api_key else old.get("key", "")
     if not key:
@@ -238,7 +239,8 @@ def list_hooks(conn: Db, _: OwnerPrincipal) -> dict[str, Any]:
 
 
 @router.post("/webhooks", status_code=201, summary="Add a webhook")
-def add_hook(body: WebhookIn, conn: Db, person: OwnerPrincipal) -> dict[str, Any]:
+def add_hook(body: WebhookIn, request: Request, conn: Db, person: OwnerPrincipal) -> dict[str, Any]:
+    netguard.check(request.app.state.settings, body.url)
     hook_id = new_id("webhook")
     with transaction(conn):
         conn.execute(
@@ -251,7 +253,8 @@ def add_hook(body: WebhookIn, conn: Db, person: OwnerPrincipal) -> dict[str, Any
 
 
 @router.put("/webhooks/{hook_id}", summary="Change a webhook")
-def put_hook(hook_id: str, body: WebhookIn, conn: Db, person: OwnerPrincipal) -> dict[str, Any]:
+def put_hook(hook_id: str, body: WebhookIn, request: Request, conn: Db, person: OwnerPrincipal) -> dict[str, Any]:
+    netguard.check(request.app.state.settings, body.url)
     with transaction(conn):
         changed = conn.execute(
             "UPDATE webhooks SET name = ?, url = ?, events = ?, active = ? WHERE id = ?",

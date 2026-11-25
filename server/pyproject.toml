@@ -11,7 +11,7 @@
 
 [project]
 name = "bookingstudio"
-version = "0.9.0"
+version = "1.0.0"
 description = "Appointment booking, self-hosted. Part of Studio Apps."
 readme = "README.md"
 license = "MIT"
