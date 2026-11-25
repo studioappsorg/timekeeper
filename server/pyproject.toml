@@ -11,7 +11,7 @@
 
 [project]
 name = "bookingstudio"
-version = "0.7.0"
+version = "0.8.0"
 description = "Appointment booking, self-hosted. Part of Studio Apps."
 readme = "README.md"
 license = "MIT"
@@ -62,3 +62,7 @@ ignore = ["RUF001", "RUF002", "RUF003", "RUF012"]
 python_version = "3.12"
 strict = true
 packages = ["bookingstudio"]
+
+[[tool.mypy.overrides]]
+module = ["recurring_ical_events"]
+ignore_missing_imports = true

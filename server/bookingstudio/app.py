@@ -19,13 +19,26 @@ from fastapi import APIRouter, FastAPI, Request, Response
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from . import __version__, errors, tenancy, web
-from .api import auth, availability, bookings, customers, email, me, organisation, public, system, types, users
+from .api import (
+    auth,
+    availability,
+    bookings,
+    calendars,
+    customers,
+    email,
+    me,
+    organisation,
+    public,
+    system,
+    types,
+    users,
+)
 from .config import Settings
 from .people import LoginThrottle
 
 log = logging.getLogger("bookingstudio")
 
-ROUTERS = (system, auth, me, users, organisation, email, availability, types, bookings, customers, public)
+ROUTERS = (system, auth, me, users, organisation, email, availability, types, bookings, customers, calendars, public)
 
 # Pages that other websites may show in a frame (the booking page embed).
 _FRAMEABLE = ("/book", "/manage", "/embed")
