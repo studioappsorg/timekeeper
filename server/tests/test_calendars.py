@@ -31,11 +31,12 @@ TUESDAY = MONDAY + timedelta(days=1)
 def ics_body() -> str:
     d = MONDAY.strftime("%Y%m%d")
     t = TUESDAY.strftime("%Y%m%d")
+    week_before = (MONDAY - timedelta(days=7)).strftime("%Y%m%d")
     return "\r\n".join([
         "BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:test",
         # Every Monday 10:00-11:00 Perth, starting a week before.
-        "BEGIN:VEVENT", "UID:weekly@test", f"DTSTART;TZID=Australia/Perth:{(MONDAY - timedelta(days=7)).strftime('%Y%m%d')}T100000",
-        "DTEND;TZID=Australia/Perth:" + (MONDAY - timedelta(days=7)).strftime("%Y%m%d") + "T110000",
+        "BEGIN:VEVENT", "UID:weekly@test", f"DTSTART;TZID=Australia/Perth:{week_before}T100000",
+        f"DTEND;TZID=Australia/Perth:{week_before}T110000",
         "RRULE:FREQ=WEEKLY", "SUMMARY:Supervision", "END:VEVENT",
         # Free time: doesn't block.
         "BEGIN:VEVENT", "UID:free@test", f"DTSTART;TZID=Australia/Perth:{d}T130000",
