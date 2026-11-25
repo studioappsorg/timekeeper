@@ -14,6 +14,9 @@ import { AppBar } from '../nav';
 import { match, usePath } from '../router';
 import { Account } from './Account';
 import { Availability } from './Availability';
+import { BookingDetail, NewBooking } from './BookingDetail';
+import { Bookings } from './Bookings';
+import { CustomerDetail, Customers } from './Customers';
 import { TypeEditor, Types } from './Types';
 import { NotFound } from './NotFound';
 import { SettingsPage } from './Settings';
@@ -22,7 +25,12 @@ type Params = Record<string, string>;
 
 /** Exact patterns, most specific first. */
 const ROUTES: Array<[string, (p: Params) => JSX.Element]> = [
-  ['/', () => <Home />],
+  ['/', () => <Bookings />],
+  ['/bookings', () => <Bookings />],
+  ['/bookings/new', () => <NewBooking />],
+  ['/bookings/:id', (p) => <BookingDetail key={p.id} id={p.id!} />],
+  ['/customers', () => <Customers />],
+  ['/customers/:id', (p) => <CustomerDetail key={p.id} id={p.id!} />],
   ['/account', () => <Account />],
   ['/availability', () => <Availability />],
   ['/types', () => <Types />],
@@ -31,10 +39,6 @@ const ROUTES: Array<[string, (p: Params) => JSX.Element]> = [
   ['/settings', () => <SettingsPage />],
   ['/settings/:tab', (p) => <SettingsPage tab={p.tab} />],
 ];
-
-function Home() {
-  return <p class="muted">Bookings arrive in 0.5.</p>;
-}
 
 export function Shell() {
   const path = usePath();

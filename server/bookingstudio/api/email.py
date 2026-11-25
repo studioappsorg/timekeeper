@@ -121,3 +121,87 @@ def test_email(body: TestMessage, request: Request, conn: Db, person: OwnerPrinc
         "come from this server and address.\n",
     )
     return {"sent": True, "to": to}
+
+
+# ---------------------------------------------------------------------------
+# Messages: the wording of each email
+
+
+class TemplateIn(Strict):
+    subject: Annotated[str, Field(min_length=1, max_length=300)]
+    body: Annotated[str, Field(min_length=1, max_length=10000)]
+    enabled: bool = True
+
+
+class PreviewIn(Strict):
+    subject: Annotated[str, Field(max_length=300)]
+    body: Annotated[str, Field(max_length=10000)]
+
+
+def _known(audience: str, event: str) -> None:
+    from .. import notify
+
+    if event not in notify.DEFAULTS.get(audience, {}):
+        raise ProblemError(404, "not-found", "No such message", None)
+
+
+@router.get("/templates", summary="Every message's wording")
+def get_templates(conn: Db, _: OwnerPrincipal) -> dict[str, Any]:
+    from .. import notify
+
+    return {"templates": notify.templates(conn), "placeholders": notify.PLACEHOLDERS}
+
+
+@router.put("/templates/{audience}/{event}", summary="Change a message")
+def put_template(audience: str, event: str, body: TemplateIn, conn: Db, person: OwnerPrincipal) -> dict[str, Any]:
+    from .. import store
+
+    _known(audience, event)
+    with transaction(conn):
+        saved = store.get(conn, "templates", {}) or {}
+        saved.setdefault(audience, {})[event] = body.model_dump()
+        store.put(conn, "templates", saved)
+        audit.record(conn, person.actor, "template.changed", None, audience=audience, event=event)
+    return get_templates(conn, person)
+
+
+@router.delete("/templates/{audience}/{event}", summary="Go back to the standard wording")
+def reset_template(audience: str, event: str, conn: Db, person: OwnerPrincipal) -> dict[str, Any]:
+    from .. import store
+
+    _known(audience, event)
+    with transaction(conn):
+        saved = store.get(conn, "templates", {}) or {}
+        saved.get(audience, {}).pop(event, None)
+        store.put(conn, "templates", saved)
+        audit.record(conn, person.actor, "template.reset", None, audience=audience, event=event)
+    return get_templates(conn, person)
+
+
+@router.post("/templates/{audience}/{event}/preview", summary="How a message reads, with sample details")
+def preview_template(
+    audience: str, event: str, body: PreviewIn, request: Request, conn: Db, _: OwnerPrincipal
+) -> dict[str, str]:
+    from .. import notify
+    from ..deps import get_account
+
+    _known(audience, event)
+    ctx = notify.Context(request.app.state.settings, get_account(request))
+    return notify.preview(conn, ctx, audience, event, body.subject, body.body)
+
+
+@router.get("/problems", summary="Emails and calls that haven't gone through")
+def problems(conn: Db, _: OwnerPrincipal) -> dict[str, Any]:
+    from .. import outbox
+
+    return {"data": outbox.problems(conn)}
+
+
+@router.post("/problems/{item_id}/retry", summary="Try a failed one again now")
+def retry(item_id: int, conn: Db, _: OwnerPrincipal) -> dict[str, Any]:
+    from .. import outbox
+
+    with transaction(conn):
+        if not outbox.retry(conn, item_id):
+            raise ProblemError(404, "not-found", "Nothing to retry", None)
+    return {"retrying": True}

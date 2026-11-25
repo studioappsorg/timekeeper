@@ -82,6 +82,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     app.state.settings = settings
     app.state.login_throttle = LoginThrottle()
+    app.state.booking_throttle = public.booking_throttle()
     app.state.http_transport = None  # tests put stand-ins for outside servers here
     errors.install(app)
 

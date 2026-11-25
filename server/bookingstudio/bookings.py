@@ -99,19 +99,20 @@ def upsert_customer(conn: sqlite3.Connection, details: CustomerIn) -> str:
     return customer_id
 
 
-def check_answers(kind: sqlite3.Row, answers: dict[str, Any]) -> list[dict[str, Any]]:
-    """The type's questions with the customer's answers, checked; in the type's order."""
+def check_answers(kind: sqlite3.Row, answers: dict[str, Any], *, strict: bool = True) -> list[dict[str, Any]]:
+    """The type's questions with the customer's answers, checked; in the type's order. Staff
+    booking for someone (`strict=False`) may leave required questions blank."""
     checked = []
     for question in json.loads(kind["questions"]):
         raw = answers.get(question["id"])
         value: Any
         if question["kind"] == "checkbox":
             value = bool(raw)
-            if question["required"] and not value:
+            if strict and question["required"] and not value:
                 raise ProblemError(422, "answer-needed", f"Please tick “{question['label']}”", None)
         else:
             value = str(raw if raw is not None else "").strip()[:2000]
-            if question["required"] and not value:
+            if strict and question["required"] and not value:
                 raise ProblemError(422, "answer-needed", f"Please answer “{question['label']}”", None)
             if question["kind"] == "choice" and value and value not in question["options"]:
                 raise ProblemError(422, "bad-answer", f"Choose one of the options for “{question['label']}”", None)
@@ -154,7 +155,7 @@ def create(conn: sqlite3.Connection, request: NewBooking, moment: datetime | Non
                 raise slot_taken()
             if kind["location_kind"] == "ask" and not (request.location_value or "").strip():
                 raise ProblemError(422, "location-needed", "Say where or how you'd like to meet", None)
-            answers = check_answers(kind, request.answers)
+            answers = check_answers(kind, request.answers, strict=request.actor == "customer")
             customer_id = upsert_customer(conn, request.customer)
             booking_id = new_id("booking")
             pending = bool(kind["requires_approval"]) and request.actor == "customer"

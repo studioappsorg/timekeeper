@@ -84,6 +84,8 @@ interface LinkProps {
   class?: string;
   'aria-current'?: 'page';
   'aria-label'?: string;
+  style?: Record<string, string>;
+  target?: string;
 }
 
 /** An ordinary link that navigates in-app on a plain left click. */

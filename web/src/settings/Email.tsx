@@ -154,3 +154,37 @@ function EmailForm({ config, reload }: { config: EmailConfig; reload: () => void
     </>
   );
 }
+
+interface Problem {
+  id: number;
+  kind: string;
+  booking_id: string | null;
+  status: 'pending' | 'failed';
+  attempts: number;
+  last_error: string;
+  updated_at: string;
+}
+
+/** Emails and calls that haven't gone through: still being retried, or given up on. */
+export function SendingProblems() {
+  const [problems, reload] = useLoad(() => api<{ data: Problem[] }>('/email/problems'));
+  if (problems.state !== 'ready' || problems.data.data.length === 0) return null;
+  return (
+    <section class="card">
+      <h2 class="card__title">Not sent yet</h2>
+      <p class="muted small">BookingStudio keeps trying for about a day before giving up.</p>
+      <ul class="plain-list small">
+        {problems.data.data.map((p) => (
+          <li key={p.id}>
+            <span>
+              <strong>{p.kind === 'notify' || p.kind === 'reminder' ? 'Email' : p.kind}</strong>{' '}
+              {p.status === 'failed' ? 'gave up' : `tried ${p.attempts} time${p.attempts === 1 ? '' : 's'}`}
+              <div class="muted">{p.last_error}</div>
+            </span>
+            {p.status === 'failed' && <Button onClick={() => void api(`/email/problems/${p.id}/retry`, 'POST').then(reload)}>Try again</Button>}
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}

@@ -21,7 +21,7 @@ from datetime import UTC, date, datetime, timedelta
 from typing import Annotated, Any
 from zoneinfo import ZoneInfo, available_timezones
 
-from fastapi import APIRouter, Query, Request
+from fastapi import APIRouter, Query, Request, Response
 from pydantic import EmailStr, Field
 
 from .. import availability, bookings, engine, store
@@ -34,8 +34,11 @@ from ..schemas import Strict
 router = APIRouter(prefix="/public", tags=["Booking pages"])
 
 MAX_RANGE_DAYS = 42
-_booking_throttle = LoginThrottle(limit=20, window=timedelta(hours=1))
-"""At most 20 bookings an hour from one address: enough for a busy front desk, not for a flood."""
+
+
+def booking_throttle() -> LoginThrottle:
+    """At most 20 bookings an hour from one address: enough for a busy front desk, not for a flood."""
+    return LoginThrottle(limit=20, window=timedelta(hours=1))
 
 
 def _zone(name: str | None) -> str:
@@ -183,7 +186,8 @@ def _client(request: Request) -> str:
 def book(slug: str, type_slug: str, body: BookIn, request: Request, conn: Db) -> dict[str, Any]:
     """The time is checked again before booking. 409 `slot-taken`: someone else just took it."""
     key = f"book:{_client(request)}"
-    if _booking_throttle.blocked(key):
+    throttle: LoginThrottle = request.app.state.booking_throttle
+    if throttle.blocked(key):
         raise ProblemError(429, "too-many-bookings", "Too many bookings from here", "Please try again later.")
     if body.website:
         raise ProblemError(422, "rejected", "Your booking couldn't be made", None)
@@ -191,7 +195,7 @@ def book(slug: str, type_slug: str, body: BookIn, request: Request, conn: Db) ->
         raise ProblemError(422, "bad-start", "The start time needs its time zone", None)
     user = _user(conn, slug)
     kind = _type(conn, user, type_slug)
-    _booking_throttle.failed(key)  # counts every attempt
+    throttle.failed(key)  # counts every attempt
     booking_id = bookings.create(
         conn,
         bookings.NewBooking(
@@ -275,3 +279,25 @@ def manage_cancel(token: str, body: CancelIn, conn: Db) -> dict[str, Any]:
     booking = bookings.by_token(conn, token)
     bookings.cancel(conn, booking["id"], actor="customer", reason=body.reason)
     return _manage_view(conn, bookings.get(conn, booking["id"]))
+
+
+@router.get("/manage/{token}/calendar.ics", summary="The booking as a calendar file")
+def manage_calendar(token: str, request: Request, conn: Db) -> Response:
+    from .. import notify
+    from ..deps import get_account
+
+    booking = bookings.by_token(conn, token)
+    ctx = notify.Context(request.app.state.settings, get_account(request))
+    row = conn.execute(
+        "SELECT b.*, u.name AS user_name, u.email AS user_email, u.time_zone AS user_tz, c.name AS customer_name,"
+        " c.email AS customer_email, c.phone AS customer_phone, t.instructions, t.form_link, t.phone_direction"
+        " FROM bookings b JOIN users u ON u.id = b.user_id JOIN customers c ON c.id = b.customer_id"
+        " LEFT JOIN booking_types t ON t.id = b.type_id WHERE b.id = ?",
+        (booking["id"],),
+    ).fetchone()
+    body = notify.calendar_file(conn, ctx, row, notify.CUSTOMER)
+    return Response(
+        body,
+        media_type="text/calendar; charset=utf-8",
+        headers={"Content-Disposition": 'attachment; filename="booking.ics"'},
+    )
