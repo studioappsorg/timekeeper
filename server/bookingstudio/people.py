@@ -141,6 +141,9 @@ def create_user(
             now(),
         ),
     )
+    from .availability import create_default_schedule
+
+    create_default_schedule(conn, user_id)
     return user_id
 
 

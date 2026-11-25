@@ -13,6 +13,8 @@ import type { JSX } from 'preact';
 import { AppBar } from '../nav';
 import { match, usePath } from '../router';
 import { Account } from './Account';
+import { Availability } from './Availability';
+import { TypeEditor, Types } from './Types';
 import { NotFound } from './NotFound';
 import { SettingsPage } from './Settings';
 
@@ -22,6 +24,10 @@ type Params = Record<string, string>;
 const ROUTES: Array<[string, (p: Params) => JSX.Element]> = [
   ['/', () => <Home />],
   ['/account', () => <Account />],
+  ['/availability', () => <Availability />],
+  ['/types', () => <Types />],
+  ['/types/new', () => <TypeEditor key="new" />],
+  ['/types/:id', (p) => <TypeEditor key={p.id} id={p.id} />],
   ['/settings', () => <SettingsPage />],
   ['/settings/:tab', (p) => <SettingsPage tab={p.tab} />],
 ];

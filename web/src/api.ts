@@ -171,3 +171,165 @@ export interface Page<T> {
   data: T[];
   next_cursor?: string | null;
 }
+
+// ---------------------------------------------------------------------------
+// Availability
+
+export interface HoursPeriod {
+  weekday: number;
+  start: number;
+  end: number;
+}
+
+export interface Schedule {
+  id: string;
+  name: string;
+  is_default: boolean;
+  hours: HoursPeriod[];
+}
+
+export interface Override {
+  id: string;
+  day: string;
+  start: number | null;
+  end: number | null;
+  note: string;
+}
+
+export interface Block {
+  id: string;
+  kind: 'block' | 'leave' | 'holiday';
+  all_day: boolean;
+  start_utc: string;
+  end_utc: string;
+  start_date: string;
+  end_date: string;
+  start_time: string;
+  end_time: string;
+  reason: string;
+  clashes?: Array<{ id: string; title: string; start_utc: string }>;
+}
+
+export interface Availability {
+  user_id: string;
+  time_zone: string;
+  daily_cap: number | null;
+  schedules: Schedule[];
+  overrides: Override[];
+  blocks: Block[];
+}
+
+// ---------------------------------------------------------------------------
+// Booking types
+
+export type LocationKind = 'in_person' | 'phone' | 'jitsi' | 'url' | 'ask';
+export type QuestionKind = 'text' | 'long_text' | 'choice' | 'checkbox' | 'phone' | 'date' | 'time';
+
+export interface Question {
+  id: string;
+  label: string;
+  kind: QuestionKind;
+  required: boolean;
+  options: string[];
+  help: string;
+}
+
+export interface BookingTypeFields {
+  name: string;
+  slug: string;
+  description: string;
+  colour: string;
+  duration: number;
+  durations: number[];
+  location_kind: LocationKind;
+  location_value: string;
+  phone_direction: 'we_call' | 'they_call';
+  buffer_before: number;
+  buffer_after: number;
+  min_notice: number;
+  max_days_ahead: number;
+  slot_interval: number | null;
+  daily_cap: number | null;
+  schedule_id: string | null;
+  requires_approval: boolean;
+  questions: Question[];
+  instructions: string;
+  form_link: string;
+  newsletter: boolean;
+  reminders: number[];
+  allow_cancel: boolean;
+  allow_reschedule: boolean;
+  change_notice: number;
+  active: boolean;
+  hidden: boolean;
+}
+
+export interface BookingType extends BookingTypeFields {
+  id: string;
+  user_id: string;
+  position: number;
+  user_name?: string;
+  user_slug?: string;
+  created_at: string;
+  updated_at: string;
+}
+
+// ---------------------------------------------------------------------------
+// Bookings and customers
+
+export type BookingStatus = 'pending' | 'confirmed' | 'cancelled' | 'declined' | 'no_show';
+
+export interface Answer {
+  id: string;
+  label: string;
+  answer: string | boolean;
+}
+
+export interface Booking {
+  id: string;
+  type_id: string | null;
+  user_id: string;
+  customer_id: string;
+  title: string;
+  start_utc: string;
+  end_utc: string;
+  status: BookingStatus;
+  location_kind: LocationKind;
+  location_value: string;
+  customer_tz: string;
+  staff_notes: string;
+  created_by: string;
+  cancel_reason: string;
+  created_at: string;
+  updated_at: string;
+  answers: Answer[];
+  newsletter: boolean;
+  user_name: string;
+  user_tz: string;
+  customer_name: string;
+  customer_email: string;
+  customer_phone: string;
+  colour: string | null;
+  type_slug: string | null;
+  history?: Array<{ id: number; at: string; actor: string; actor_name: string | null; action: string; detail: Record<string, unknown> }>;
+}
+
+export interface Customer {
+  id: string;
+  email: string;
+  name: string;
+  phone: string;
+  time_zone: string;
+  notes: string;
+  created_at: string;
+  updated_at: string;
+  bookings?: number;
+  last_booking?: string | null;
+  history?: Booking[];
+}
+
+/** Free times, grouped by date (YYYY-MM-DD) in `time_zone`. */
+export interface Slots {
+  time_zone: string;
+  days: Record<string, string[]>;
+}
