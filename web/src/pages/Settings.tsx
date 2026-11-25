@@ -1,0 +1,61 @@
+/**
+ * BookingStudio ·
+ * web/src/pages/Settings.tsx
+ *
+ * Settings, one tab per area. Only the owner changes them; everyone else sees the team.
+ *
+ * Copyright (c) 2026 Gavin Melhuish
+ * MIT License; see LICENSE in the project root.
+ * SPDX-License-Identifier: MIT
+ */
+
+import type { JSX } from 'preact';
+import { navigate } from '../router';
+import { useIsOwner } from '../session';
+import { AuditTab } from '../settings/Audit';
+import { EmailTab } from '../settings/Email';
+import { OrganisationTab } from '../settings/Organisation';
+import { SecurityTab } from '../settings/Security';
+import { TeamTab } from '../settings/Team';
+import { PageHeader } from '../ui';
+
+interface Tab {
+  slug: string;
+  label: string;
+  owner: boolean;
+  render: () => JSX.Element;
+}
+
+const TABS: Tab[] = [
+  { slug: 'organisation', label: 'Organisation', owner: true, render: () => <OrganisationTab /> },
+  { slug: 'team', label: 'Team', owner: false, render: () => <TeamTab /> },
+  { slug: 'email', label: 'Email', owner: true, render: () => <EmailTab /> },
+  { slug: 'security', label: 'Security', owner: true, render: () => <SecurityTab /> },
+  { slug: 'audit', label: 'Audit log', owner: true, render: () => <AuditTab /> },
+];
+
+export function SettingsPage({ tab }: { tab?: string }) {
+  const owner = useIsOwner();
+  const tabs = TABS.filter((t) => owner || !t.owner);
+  const current = tabs.find((t) => t.slug === tab) ?? tabs[0]!;
+  return (
+    <>
+      <PageHeader title="Settings" intro={owner ? undefined : 'Only the owner can change settings.'} />
+      <div class="tabs" role="tablist">
+        {tabs.map((t) => (
+          <button
+            key={t.slug}
+            type="button"
+            role="tab"
+            aria-selected={t === current}
+            class={t === current ? 'is-active' : ''}
+            onClick={() => navigate(`/settings/${t.slug}`)}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
+      <div class="settings">{current.render()}</div>
+    </>
+  );
+}
