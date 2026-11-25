@@ -282,7 +282,10 @@ def compose(
 
 
 def send(conn: sqlite3.Connection, ctx: Context, booking_id: str, audience: str, event: str) -> bool:
-    """Compose and send now. False when there was nothing to send."""
+    """Compose and send now. False when there was nothing to send (or email isn't set up yet:
+    those are let go rather than sent late, once it is)."""
+    if not mail.configured(conn):
+        return False
     message = compose(conn, ctx, booking_id, audience, event)
     if message is None or message["to"].endswith("@invalid"):
         return False

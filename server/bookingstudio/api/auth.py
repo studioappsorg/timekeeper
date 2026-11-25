@@ -391,3 +391,75 @@ def finish_reset(body: ResetFinish, conn: Db) -> None:
         people.finish_reset(conn, body.token, row["id"], body.new_password)
         twofactor.forget_devices(conn, row["id"])
         audit.record(conn, row["id"], "password.reset", row["id"])
+
+
+# ---------------------------------------------------------------------------
+# Sign in with Studio (StudioHub)
+
+StudioCookie = Annotated[str | None, Cookie(alias="bs_studio")]
+
+
+def _callback(request: Request, account: str) -> str:
+    settings: Settings = request.app.state.settings
+    return f"{settings.public_url(account)}/api/v1/auth/studio/callback"
+
+
+@router.get("/studio/start", summary="Sign in with Studio: go to StudioHub", include_in_schema=False)
+def studio_start(request: Request, conn: Db, account: Account) -> Response:
+    from fastapi.responses import RedirectResponse
+
+    from .. import studio
+
+    settings: Settings = request.app.state.settings
+    target, cookie = studio.start(conn, settings, _callback(request, account), request.app.state.http_transport)
+    response = RedirectResponse(target, status_code=303)
+    response.set_cookie(
+        studio.STATE_COOKIE, cookie, max_age=studio.STATE_LIFETIME, httponly=True, secure=settings.secure_cookies,
+        samesite="lax", path=cookie_path(request),
+    )  # fmt: skip
+    return response
+
+
+@router.get("/studio/callback", summary="Sign in with Studio: back from StudioHub", include_in_schema=False)
+def studio_callback(
+    request: Request, conn: Db, account: Account, code: str = "", state: str = "", bs_studio: StudioCookie = None
+) -> Response:
+    from urllib.parse import quote
+
+    from fastapi.responses import RedirectResponse
+
+    from .. import studio
+
+    settings: Settings = request.app.state.settings
+    home = settings.public_url(account)
+    try:
+        who = studio.finish(
+            conn, settings, code, state, bs_studio, _callback(request, account), request.app.state.http_transport
+        )
+        with transaction(conn):
+            row = conn.execute("SELECT * FROM users WHERE email = ?", (who["email"],)).fetchone()
+            if row is None:
+                org = store.organisation(conn)
+                user_id = people.create_user(
+                    conn, email=who["email"], name=who["name"], password=None, role=who["role"],
+                    time_zone=org["time_zone"], signs_in_with="studio",
+                )  # fmt: skip
+                audit.record(conn, user_id, "user.added", user_id, via="studio", role=who["role"])
+            else:
+                if not row["active"]:
+                    raise ProblemError(403, "switched-off", "Your BookingStudio login is switched off", None)
+                user_id = row["id"]
+                others = conn.execute(
+                    "SELECT COUNT(*) FROM users WHERE role = 'owner' AND active = 1 AND id != ?", (user_id,)
+                ).fetchone()[0]
+                if row["role"] != who["role"] and (who["role"] == "owner" or others > 0):
+                    conn.execute("UPDATE users SET role = ? WHERE id = ?", (who["role"], user_id))
+                    audit.record(conn, user_id, "user.changed", user_id, role=who["role"], via="studio")
+            audit.record(conn, user_id, "login.success", user_id, via="studio")
+            token = people.start_session(conn, user_id)
+    except ProblemError as problem:
+        return RedirectResponse(f"{home}/?studio_error={quote(problem.title)}", status_code=303)
+    response = RedirectResponse(f"{home}/", status_code=303)
+    _set_cookie(response, request, token)
+    response.delete_cookie(studio.STATE_COOKIE, path=cookie_path(request))
+    return response

@@ -15,6 +15,7 @@ import { useIsOwner } from '../session';
 import { AuditTab } from '../settings/Audit';
 import { BookingPageTab } from '../settings/BookingPage';
 import { EmailTab, SendingProblems } from '../settings/Email';
+import { IntegrationsTab } from '../settings/Integrations';
 import { MessagesTab } from '../settings/Messages';
 import { OrganisationTab } from '../settings/Organisation';
 import { SecurityTab } from '../settings/Security';
@@ -34,6 +35,7 @@ const TABS: Tab[] = [
   { slug: 'booking-page', label: 'Booking page', owner: false, render: () => <BookingPageTab /> },
   { slug: 'email', label: 'Email', owner: true, render: () => <><EmailTab /><SendingProblems /></> },
   { slug: 'messages', label: 'Messages', owner: true, render: () => <MessagesTab /> },
+  { slug: 'integrations', label: 'Integrations', owner: true, render: () => <IntegrationsTab /> },
   { slug: 'security', label: 'Security', owner: true, render: () => <SecurityTab /> },
   { slug: 'audit', label: 'Audit log', owner: true, render: () => <AuditTab /> },
 ];

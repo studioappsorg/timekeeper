@@ -26,6 +26,7 @@ from .api import (
     calendars,
     customers,
     email,
+    integrations,
     me,
     organisation,
     public,
@@ -38,7 +39,21 @@ from .people import LoginThrottle
 
 log = logging.getLogger("bookingstudio")
 
-ROUTERS = (system, auth, me, users, organisation, email, availability, types, bookings, customers, calendars, public)
+ROUTERS = (
+    system,
+    auth,
+    me,
+    users,
+    organisation,
+    email,
+    availability,
+    types,
+    bookings,
+    customers,
+    calendars,
+    integrations,
+    public,
+)
 
 # Pages that other websites may show in a frame (the booking page embed).
 _FRAMEABLE = ("/book", "/manage", "/embed")
