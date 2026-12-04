@@ -1,6 +1,6 @@
 # Timekeeper — repository and StudioHub module plan
 
-Version 0.2 · 4 Dec 2026 (renamed Booking → Timekeeper)
+Version 0.3 · 4 Dec 2026 (renamed Booking → Timekeeper; T0–T2 built)
 
 BookingStudio 1.0.0 was built on 25 Nov 2026, before the Dec renames, the shared Caddy
 (studio-edge), the `studioapps.*` namespace package, GHCR under `studioappsorg`, and
@@ -75,9 +75,9 @@ on its own exactly as now.
 administration turn off. Timekeeper knows people by their hub id and adds them the first time they
 arrive.
 
-**Roles** (in the manifest): `owner` and `staff`. These map to the design's Owner and User.
-Staff manage their own calendar and bookings; the owner manages everyone's calendars, event
-types, settings and integrations.
+**Roles** (in the manifest): `owner` (Owner) and `user` (Team member), the app's own two roles, so
+nothing needs mapping. Team members manage their own calendar and bookings; owners manage
+everyone's, plus booking types, settings and integrations.
 
 **Data**
 
@@ -91,12 +91,11 @@ types, settings and integrations.
 `local-users` (GET and DELETE, for moving existing logins to the hub). Each checks the hub's
 EdDSA token against `STUDIO_HUB_URL`'s JWKS.
 
-**Public pages:** the customer booking pages, manage links and `embed.js` must stay reachable
-without hub sign-in. Timekeeper's manifest lists them as public paths
-(`/timekeeper/p/*`, `/timekeeper/m/*`, `/timekeeper/embed.js`, `/timekeeper/api/v1/public/*`) so the
-gateway skips `forward_auth` for them. Timekeeper is the first hub app with public pages, so the
-hub's gateway needs a small change to read `public_paths` from the manifest (see §6). The
-business website's calls to the public API go through the owner-set CORS allowlist.
+**Public pages:** the customer booking pages, manage links, `embed.js` and calendar feeds stay
+reachable without hub sign-in. Timekeeper's manifest lists them as public paths (`/book/`,
+`/manage/`, `/embed.js`, `/app.js`, `/styles.css`, `/api/v1/public/`, `/api/v1/feeds/`), and
+StudioHub's gateway already skips sign-in for an app's `public_paths`, so the hub needs no change.
+Websites embed booking pages with `embed.js` (a frame), so no CORS is needed.
 
 **Hub bar:** StudioHub's bar on top, and it opens as a hub tab (iframe, same hostname).
 
@@ -116,7 +115,6 @@ Ledger has.
 - **studio_hub** `catalog/catalog.json`: add the entry after Timekeeper's first release, pinned
   by digest:
   `{"slug": "timekeeper", "name": "Timekeeper", "port": 8080, "env": {"TIMEKEEPER_BASE_URL": "{public_url}/{slug}"}, …}`.
-  The gateway gains manifest `public_paths` support (§4).
 - **getstudioapps.com**: the `.htaccess` redirect for `/timekeeper`, from
   `check.py htaccess`.
 - **ClientStudio integration** (later): Timekeeper sends `POST /api/v1/events` for booked,
@@ -132,9 +130,11 @@ Ledger has.
 | T3 | Installer on studio-edge | `server-test.sh` passes on a real Docker host |
 | T4 | First release `v0.11.0`, studio-checks entry, catalog entry | `check.py live` green, and StudioHub installs Timekeeper from Account > Apps |
 
-## Open questions
+## Decided while building
 
-1. Role names `owner` and `staff`? (Alternative: `owner`, `member`.)
-2. Hosted: should one Timekeeper install serve all accounts, with public booking pages at
-   `<account>.getstudioapps.com/timekeeper/p/<slug>`? (This plan assumes yes, matching the other
-   apps.)
+- Roles are `owner` and `user`, as above.
+- One install serves every account on a hosted hub; customers' pages are at
+  `<account>.getstudioapps.com/timekeeper/book/<person>`.
+- The organisation's booking page is `/book/` (with the slash), so the public path `/book/` never
+  covers the team's `/bookings`.
+- The earlier "Sign in with Studio" (OpenID Connect) is removed: StudioHub's gateway replaces it.

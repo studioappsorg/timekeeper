@@ -13,11 +13,13 @@
 import { useState } from 'preact/hooks';
 import { api, type TeamMember } from '../api';
 import { ZonePicker } from '../pickers';
+import { HUB } from '../router';
 import { useIsOwner, useSession } from '../session';
 import { Button, describe, Field, Loading, Notice, Select, useLoad, useSubmit } from '../ui';
 
 export function TeamTab() {
-  const owner = useIsOwner();
+  // Behind StudioHub, people and their roles are managed there.
+  const owner = useIsOwner() && !HUB;
   const { session } = useSession();
   const [team, reload] = useLoad(() => api<{ data: TeamMember[] }>('/users'));
   const [problem, setProblem] = useState<string | null>(null);
@@ -34,6 +36,12 @@ export function TeamTab() {
     <>
       <div class="card">
         <h2 class="card__title">Team</h2>
+        {HUB && (
+          <p class="muted">
+            People, and whether they're an owner or a team member, are managed in StudioHub (Account → People). Each
+            person sets their own booking page and time zone in My account.
+          </p>
+        )}
         {problem && <Notice tone="error">{problem}</Notice>}
         <Loading result={team}>
           {() => (

@@ -8,7 +8,7 @@ at `/api/docs` on your install, and the OpenAPI description at `/api/v1/openapi.
 Make a key in **Settings → Integrations → API keys** (shown once), and send it as
 
 ```
-Authorization: Bearer bsk_…
+Authorization: Bearer tkk_…
 ```
 
 A key acts with the owner's rights, except for things only a person does (their password, making

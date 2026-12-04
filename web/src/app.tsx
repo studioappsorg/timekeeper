@@ -18,7 +18,7 @@ import { ResetPassword } from './pages/ResetPassword';
 import { Setup } from './pages/Setup';
 import { Shell } from './pages/Shell';
 import { publicPage } from './public';
-import { navigate, usePath } from './router';
+import { HUB, navigate, usePath } from './router';
 import { SessionContext } from './session';
 import { describe, Notice } from './ui';
 
@@ -50,7 +50,8 @@ function SignedInApp() {
     api<AuthStatus>('/auth/status')
       .then((found) => {
         setStatus(found);
-        if (found.setup_required) setState({ kind: 'setup' });
+        if (found.hub && !found.user) setState({ kind: 'error', message: 'Open Timekeeper from StudioHub.' });
+        else if (found.setup_required) setState({ kind: 'setup' });
         else if (found.user) signedIn(found.user);
         else setState({ kind: 'login', status: found });
       })
@@ -87,6 +88,11 @@ function SignedInApp() {
       return <Login status={state.status} onDone={signedIn} />;
     case 'app': {
       const signOut = async () => {
+        // Behind StudioHub, signing out is the hub's: back to its dashboard.
+        if (HUB) {
+          location.href = '/';
+          return;
+        }
         await api('/auth/logout', 'POST').catch(() => undefined);
         setCsrfToken(null);
         load();

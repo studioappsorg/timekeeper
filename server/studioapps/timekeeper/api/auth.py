@@ -126,18 +126,16 @@ def start_signed_in(conn: Db, request: Request, response: Response, user_id: str
 
 
 @router.get("/status", summary="Is setup needed, and who is logged in?")
-def status(conn: Db, request: Request, account: Account, bs_session: SessionCookie = None) -> dict[str, Any]:
+def status(conn: Db, request: Request, account: Account, tk_session: SessionCookie = None) -> dict[str, Any]:
     """Public. The web app calls this first to choose between the setup, login and main screens."""
-    from ..studio import public_config
-
-    session = people.load_session(conn, bs_session) if bs_session else None
+    session = people.load_session(conn, tk_session) if tk_session else None
     settings: Settings = request.app.state.settings
     return {
-        "setup_required": people.user_count(conn) == 0 and not settings.hosted,
+        "setup_required": people.user_count(conn) == 0 and not settings.hosted and not settings.hub,
         "hosted": settings.hosted,
+        "hub": settings.hub,
         "account": account,
         "password_reset": mail.configured(conn),
-        "studio": public_config(conn),
         "organisation": {"name": store.organisation(conn)["name"]},
         "user": me_for(conn, session.user_id, session.csrf_token) if session else None,
     }
@@ -148,7 +146,7 @@ def setup(body: Setup, request: Request, response: Response, conn: Db) -> dict[s
     """Only works while the account has no logins at all, and never on hosted installs (their
     owners are made by StudioHub or `timekeeper account create`)."""
     settings: Settings = request.app.state.settings
-    if settings.hosted:
+    if settings.hosted or settings.hub:
         raise ProblemError(403, "hosted", "Sign in through Studio Apps", None)
     email = normalise_email(body.email)
     problem = people.password_problem(body.password, email)
@@ -179,7 +177,7 @@ def login(
     response: Response,
     conn: Db,
     account: Account,
-    bs_trusted: TrustCookie = None,
+    tk_trusted: TrustCookie = None,
 ) -> dict[str, Any]:
     """With two-factor login on (or required by the owner), a right password gets
     `{"two_factor": {"challenge", "sent_to"}}` and a code by email instead of a session: send
@@ -197,7 +195,7 @@ def login(
         raise ProblemError(401, "bad-login", "Wrong email or password", None)
     if twofactor.required_for(conn, user["id"]):
         with transaction(conn):
-            skip = twofactor.trusted(conn, user["id"], bs_trusted)
+            skip = twofactor.trusted(conn, user["id"], tk_trusted)
         if not skip:
             try:
                 challenge = twofactor.start(request.app.state.settings, conn, user)
@@ -242,10 +240,10 @@ def login_resend(body: ChallengeIn, request: Request, conn: Db) -> None:
 
 
 @router.post("/logout", status_code=204, summary="Log out")
-def logout(request: Request, response: Response, conn: Db, bs_session: SessionCookie = None) -> None:
-    if bs_session:
+def logout(request: Request, response: Response, conn: Db, tk_session: SessionCookie = None) -> None:
+    if tk_session:
         with transaction(conn):
-            people.end_session(conn, bs_session)
+            people.end_session(conn, tk_session)
     response.delete_cookie(people.SESSION_COOKIE, path=cookie_path(request))
 
 
@@ -256,7 +254,7 @@ def me(conn: Db, person: SignedIn) -> dict[str, Any]:
 
 
 @router.post("/password", status_code=204, summary="Change your password")
-def change_password(body: PasswordChange, conn: Db, person: SignedIn, bs_session: SessionCookie = None) -> None:
+def change_password(body: PasswordChange, conn: Db, person: SignedIn, tk_session: SessionCookie = None) -> None:
     """Also logs out every other session, and forgets devices that skip the login code."""
     row = conn.execute("SELECT email, password_hash, signs_in_with FROM users WHERE id = ?", (person.id,)).fetchone()
     if row["signs_in_with"] == "studio":
@@ -271,7 +269,7 @@ def change_password(body: PasswordChange, conn: Db, person: SignedIn, bs_session
             "UPDATE users SET password_hash = ? WHERE id = ?",
             (people.hash_password(body.new_password), person.id),
         )
-        people.end_other_sessions(conn, person.id, bs_session)
+        people.end_other_sessions(conn, person.id, tk_session)
         twofactor.forget_devices(conn, person.id)
         audit.record(conn, person.id, "password.changed", person.id)
 
@@ -391,75 +389,3 @@ def finish_reset(body: ResetFinish, conn: Db) -> None:
         people.finish_reset(conn, body.token, row["id"], body.new_password)
         twofactor.forget_devices(conn, row["id"])
         audit.record(conn, row["id"], "password.reset", row["id"])
-
-
-# ---------------------------------------------------------------------------
-# Sign in with Studio (StudioHub)
-
-StudioCookie = Annotated[str | None, Cookie(alias="bs_studio")]
-
-
-def _callback(request: Request, account: str) -> str:
-    settings: Settings = request.app.state.settings
-    return f"{settings.public_url(account)}/api/v1/auth/studio/callback"
-
-
-@router.get("/studio/start", summary="Sign in with Studio: go to StudioHub", include_in_schema=False)
-def studio_start(request: Request, conn: Db, account: Account) -> Response:
-    from fastapi.responses import RedirectResponse
-
-    from .. import studio
-
-    settings: Settings = request.app.state.settings
-    target, cookie = studio.start(conn, settings, _callback(request, account), request.app.state.http_transport)
-    response = RedirectResponse(target, status_code=303)
-    response.set_cookie(
-        studio.STATE_COOKIE, cookie, max_age=studio.STATE_LIFETIME, httponly=True, secure=settings.secure_cookies,
-        samesite="lax", path=cookie_path(request),
-    )  # fmt: skip
-    return response
-
-
-@router.get("/studio/callback", summary="Sign in with Studio: back from StudioHub", include_in_schema=False)
-def studio_callback(
-    request: Request, conn: Db, account: Account, code: str = "", state: str = "", bs_studio: StudioCookie = None
-) -> Response:
-    from urllib.parse import quote
-
-    from fastapi.responses import RedirectResponse
-
-    from .. import studio
-
-    settings: Settings = request.app.state.settings
-    home = settings.public_url(account)
-    try:
-        who = studio.finish(
-            conn, settings, code, state, bs_studio, _callback(request, account), request.app.state.http_transport
-        )
-        with transaction(conn):
-            row = conn.execute("SELECT * FROM users WHERE email = ?", (who["email"],)).fetchone()
-            if row is None:
-                org = store.organisation(conn)
-                user_id = people.create_user(
-                    conn, email=who["email"], name=who["name"], password=None, role=who["role"],
-                    time_zone=org["time_zone"], signs_in_with="studio",
-                )  # fmt: skip
-                audit.record(conn, user_id, "user.added", user_id, via="studio", role=who["role"])
-            else:
-                if not row["active"]:
-                    raise ProblemError(403, "switched-off", "Your Timekeeper login is switched off", None)
-                user_id = row["id"]
-                others = conn.execute(
-                    "SELECT COUNT(*) FROM users WHERE role = 'owner' AND active = 1 AND id != ?", (user_id,)
-                ).fetchone()[0]
-                if row["role"] != who["role"] and (who["role"] == "owner" or others > 0):
-                    conn.execute("UPDATE users SET role = ? WHERE id = ?", (who["role"], user_id))
-                    audit.record(conn, user_id, "user.changed", user_id, role=who["role"], via="studio")
-            audit.record(conn, user_id, "login.success", user_id, via="studio")
-            token = people.start_session(conn, user_id)
-    except ProblemError as problem:
-        return RedirectResponse(f"{home}/?studio_error={quote(problem.title)}", status_code=303)
-    response = RedirectResponse(f"{home}/", status_code=303)
-    _set_cookie(response, request, token)
-    response.delete_cookie(studio.STATE_COOKIE, path=cookie_path(request))
-    return response

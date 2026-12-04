@@ -32,17 +32,28 @@ _NOT_BUILT = """<!doctype html><meta charset="utf-8"><title>Timekeeper</title>
 but the web app hasn't been built. Run <code>npm run build</code> in <code>web/</code>,
 or use the Docker image.</p>"""
 
-_index_cache: dict[tuple[str, float, str], str] = {}
+_index_cache: dict[tuple[str, float, str, bool], str] = {}
+
+_PUBLIC_PAGES = ("book", "manage")
+"""Customers' pages, which never show StudioHub's bar."""
 
 
-def _index(settings: Settings) -> str:
+def _index(settings: Settings, team_page: bool) -> str:
+    """index.html told where the app lives. Behind StudioHub it also says so, and the team's
+    pages load the hub's bar (switching apps, signing out), served by the hub at /_hub/bar.js."""
     path = settings.web_dir / "index.html"
-    key = (str(path), path.stat().st_mtime, settings.base_path)
+    bar = settings.hub and team_page
+    key = (str(path), path.stat().st_mtime, settings.base_path, bar)
     if key not in _index_cache:
         base = settings.base_path
         html = path.read_text(encoding="utf-8")
         tag = f'<base href="{base}/"><script>window.__BASE__={json.dumps(base)}</script>'
-        _index_cache.clear()
+        if settings.hub:
+            tag += "<script>window.__HUB__=true</script>"
+        if bar:
+            tag += '<script src="/_hub/bar.js" defer></script>'
+        if len(_index_cache) > 8:
+            _index_cache.clear()
         _index_cache[key] = html.replace("<head>", "<head>" + tag, 1)
     return _index_cache[key]
 
@@ -58,4 +69,5 @@ def web_app(path: str, request: Request) -> Response:
     candidate = (root / path).resolve()
     if path and path != "index.html" and candidate.is_file() and candidate.is_relative_to(root.resolve()):
         return FileResponse(candidate, headers={"Cache-Control": "no-cache"})
-    return HTMLResponse(_index(settings), headers={"Cache-Control": "no-cache"})
+    team_page = path.split("/", 1)[0] not in _PUBLIC_PAGES
+    return HTMLResponse(_index(settings, team_page), headers={"Cache-Control": "no-cache"})

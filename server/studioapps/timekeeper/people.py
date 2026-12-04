@@ -33,7 +33,7 @@ from typing import Any
 from .db import now
 from .ids import new_id
 
-SESSION_COOKIE = "bs_session"
+SESSION_COOKIE = "tk_session"
 SESSION_LIFETIME = timedelta(days=30)
 _SEEN_RESOLUTION = timedelta(minutes=5)
 
@@ -179,7 +179,7 @@ def authenticate_password(conn: sqlite3.Connection, email: str, password: str) -
 # Sessions
 
 
-def _token_hash(token: str) -> str:
+def token_hash(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
 
 
@@ -205,7 +205,7 @@ def start_session(conn: sqlite3.Connection, user_id: str) -> str:
         "INSERT INTO sessions (token_hash, user_id, csrf_token, created_at, expires_at, last_seen_at)"
         " VALUES (?, ?, ?, ?, ?, ?)",
         (
-            _token_hash(token),
+            token_hash(token),
             user_id,
             secrets.token_urlsafe(24),
             _iso(moment),
@@ -222,7 +222,7 @@ def load_session(conn: sqlite3.Connection, token: str) -> Session | None:
     row = conn.execute(
         "SELECT s.token_hash, s.csrf_token, s.expires_at, s.last_seen_at, u.id, u.name, u.email, u.role"
         " FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ? AND u.active = 1",
-        (_token_hash(token),),
+        (token_hash(token),),
     ).fetchone()
     moment = datetime.now(UTC)
     if row is None or datetime.fromisoformat(row["expires_at"]) < moment:
@@ -242,13 +242,13 @@ def load_session(conn: sqlite3.Connection, token: str) -> Session | None:
 
 
 def end_session(conn: sqlite3.Connection, token: str) -> None:
-    conn.execute("DELETE FROM sessions WHERE token_hash = ?", (_token_hash(token),))
+    conn.execute("DELETE FROM sessions WHERE token_hash = ?", (token_hash(token),))
 
 
 def end_other_sessions(conn: sqlite3.Connection, user_id: str, keep_token: str | None) -> None:
     conn.execute(
         "DELETE FROM sessions WHERE user_id = ? AND token_hash != ?",
-        (user_id, _token_hash(keep_token) if keep_token else ""),
+        (user_id, token_hash(keep_token) if keep_token else ""),
     )
 
 
@@ -274,7 +274,7 @@ def start_reset(conn: sqlite3.Connection, user_id: str) -> str | None:
     token = secrets.token_urlsafe(32)
     conn.execute(
         "INSERT INTO password_resets (token_hash, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)",
-        (_token_hash(token), user_id, _iso(moment), _iso(moment + RESET_LIFETIME)),
+        (token_hash(token), user_id, _iso(moment), _iso(moment + RESET_LIFETIME)),
     )
     return token
 
@@ -284,7 +284,7 @@ def reset_user(conn: sqlite3.Connection, token: str) -> sqlite3.Row | None:
     row: sqlite3.Row | None = conn.execute(
         "SELECT users.id, users.email FROM password_resets JOIN users ON users.id = password_resets.user_id"
         " WHERE token_hash = ? AND used_at IS NULL AND expires_at > ? AND users.signs_in_with = 'password'",
-        (_token_hash(token), _iso(datetime.now(UTC))),
+        (token_hash(token), _iso(datetime.now(UTC))),
     ).fetchone()
     return row
 

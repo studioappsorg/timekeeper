@@ -18,7 +18,7 @@ from contextlib import asynccontextmanager
 from fastapi import APIRouter, FastAPI, Request, Response
 from starlette.types import ASGIApp, Receive, Scope, Send
 
-from . import __version__, errors, tenancy, web
+from . import __version__, errors, hub, tenancy, web
 from .api import (
     auth,
     availability,
@@ -57,8 +57,9 @@ ROUTERS = (
     public,
 )
 
-# Pages that other websites may show in a frame (the booking page embed).
-_FRAMEABLE = ("/book", "/manage", "/embed")
+# Pages that other websites may show in a frame (the booking page embed). "/book/" keeps its
+# slash so the team's /bookings can't be framed.
+_FRAMEABLE = ("/book/", "/manage/", "/embed")
 
 
 class BasePath:
@@ -74,7 +75,7 @@ class BasePath:
             path: str = scope["path"]
             if path == self.base or path.startswith(self.base + "/"):
                 scope = {**scope, "path": path[len(self.base) :] or "/", "root_path": self.base}
-            elif scope["type"] == "http" and path != "/api/v1/health":
+            elif scope["type"] == "http" and path != "/api/v1/health" and not path.startswith("/_studio"):
                 response = Response(status_code=307, headers={"Location": self.base + "/"})
                 await response(scope, receive, send)
                 return
@@ -86,7 +87,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
-        if not settings.hosted:
+        if not settings.hosted and not settings.hub:
             tenancy.ready(settings, settings.account)
         for name in tenancy.all_accounts(settings):
             tenancy.ready(settings, name)
@@ -97,6 +98,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             from .worker import run_forever
 
             task = asyncio.create_task(run_forever(app))
+        if settings.hub:
+            import threading
+
+            threading.Thread(target=hub.report_started, args=(settings,), daemon=True).start()
         yield
         if task:
             task.cancel()
@@ -120,7 +125,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def security_headers(request: Request, call_next: Callable[[Request], Awaitable[Response]]) -> Response:
         response = await call_next(request)
         path = request.url.path[len(settings.base_path) :] if settings.base_path else request.url.path
-        frameable = path.startswith(_FRAMEABLE)
+        frameable = path == "/book" or path.startswith(_FRAMEABLE)
         response.headers.setdefault("X-Content-Type-Options", "nosniff")
         response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
         response.headers.setdefault(
@@ -132,7 +137,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     for module in ROUTERS:
         v1.include_router(module.router)
     app.include_router(v1)
+    if settings.hub:
+        app.include_router(hub.studio_router(settings, hub.HubKeys(settings.hub_url)))
     app.include_router(web.router)  # last: it answers every other GET with the web app
+    # Middleware added last runs first: behind StudioHub a request goes GatewayOnly → BasePath
+    # → HubScope → the app.
+    if settings.hub:
+        app.add_middleware(hub.HubScope, settings=settings)
     if settings.base_path:
         app.add_middleware(BasePath, base=settings.base_path)
+    if settings.hub:
+        app.add_middleware(hub.GatewayOnly, gateway_ips=settings.gateway_ips)
     return app

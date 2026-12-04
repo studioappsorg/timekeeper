@@ -1,14 +1,14 @@
 /**
  * Remembered choices: how you left a screen is how you find it next time.
  *
- * Stored as cookies named "bs_pref_<key>" (one per choice, a year at a time, this site
+ * Stored as cookies named "tk_pref_<key>" (one per choice, a year at a time, this site
  * only). Each value is checked when read, so a stale or edited value falls back to the
  * default instead of breaking a screen. If cookies are blocked, choices last for the visit.
  */
 
 import { useEffect, useState } from 'preact/hooks';
 
-const COOKIE_PREFIX = 'bs_pref_';
+const COOKIE_PREFIX = 'tk_pref_';
 const MAX_AGE = 60 * 60 * 24 * 365;
 const CHANGED = 'timekeeper:pref-changed';
 

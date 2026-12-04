@@ -2,8 +2,8 @@
  * Timekeeper ·
  * web/src/settings/Integrations.tsx
  *
- * Connecting other things: Sign in with Studio (StudioHub), Campaign newsletter sign-ups,
- * your own Jitsi server, API keys and webhooks.
+ * Connecting other things: Campaign newsletter sign-ups, your own Jitsi server, API keys and
+ * webhooks.
  *
  * Copyright (c) 2026 Gavin Melhuish
  * MIT License; see LICENSE in the project root.
@@ -17,10 +17,6 @@ import { Button, CopyText, describe, Field, formatDate, Loading, Notice, useLoad
 interface IntegrationState {
   jitsi: { base_url: string };
   campaign: { connected: boolean; url: string; list_id: string; list_name: string };
-  studio: {
-    connected: boolean; from_environment: boolean; issuer: string; client_id: string; hub_url: string;
-    owner_group: string; user_group: string; callback_url?: string;
-  };
 }
 
 export function IntegrationsTab() {
@@ -29,7 +25,6 @@ export function IntegrationsTab() {
     <Loading result={state}>
       {() => state.state === 'ready' && (
         <>
-          <StudioCard s={state.data.studio} reload={reload} />
           <CampaignCard m={state.data.campaign} reload={reload} />
           <JitsiCard j={state.data.jitsi} />
           <Keys />
@@ -37,52 +32,6 @@ export function IntegrationsTab() {
         </>
       )}
     </Loading>
-  );
-}
-
-function StudioCard({ s, reload }: { s: IntegrationState['studio']; reload: () => void }) {
-  const [issuer, setIssuer] = useState(s.issuer);
-  const [clientId, setClientId] = useState(s.client_id);
-  const [secret, setSecret] = useState('');
-  const [hub, setHub] = useState(s.hub_url);
-  const [ownerGroup, setOwnerGroup] = useState(s.owner_group);
-  const [userGroup, setUserGroup] = useState(s.user_group);
-  const [callback, setCallback] = useState(s.callback_url ?? `${location.origin}${(window as unknown as { __BASE__?: string }).__BASE__ ?? ''}/api/v1/auth/studio/callback`);
-  const save = useSubmit(async () => {
-    const result = await api<IntegrationState>('/integrations/studio', 'PUT', {
-      issuer, client_id: clientId, client_secret: secret, hub_url: hub, owner_group: ownerGroup, user_group: userGroup,
-    });
-    if (result.studio.callback_url) setCallback(result.studio.callback_url);
-    setSecret('');
-    reload();
-  });
-  return (
-    <form class="card form-card" onSubmit={save.onSubmit}>
-      <h2>Sign in with Studio</h2>
-      <p class="muted">
-        Let your team sign in with their Studio Apps login (StudioHub). Who gets in, and as what, comes from their groups:
-        <code> {ownerGroup}</code> for owners and <code>{userGroup}</code> for team members. Passwords here keep working too.
-      </p>
-      {s.from_environment ? <Notice>Set by the server for this install.</Notice> : (
-        <>
-          {save.error && <Notice tone="error">{save.error}</Notice>}
-          {s.connected && <Notice tone="success">Connected.</Notice>}
-          <p class="small">In StudioHub, add Timekeeper as a client with this callback address: <CopyText text={callback} /></p>
-          <div class="form-grid">
-            <Field label="Sign-in address (issuer)" value={issuer} onValue={setIssuer} placeholder="https://id.example.com" required />
-            <Field label="StudioHub address" value={hub} onValue={setHub} placeholder="https://hub.example.com" hint="For the Apps link in the top bar." />
-            <Field label="Client ID" value={clientId} onValue={setClientId} required />
-            <Field label="Client secret" type="password" value={secret} onValue={setSecret} placeholder={s.connected ? 'Saved; leave blank to keep' : ''} />
-            <Field label="Owners' group" value={ownerGroup} onValue={setOwnerGroup} required />
-            <Field label="Team members' group" value={userGroup} onValue={setUserGroup} required />
-          </div>
-          <div class="actions">
-            <Button type="submit" variant="primary" busy={save.busy}>{s.connected ? 'Save' : 'Connect'}</Button>
-            {s.connected && <Button variant="danger" onClick={() => void api('/integrations/studio', 'DELETE').then(reload)}>Disconnect</Button>}
-          </div>
-        </>
-      )}
-    </form>
   );
 }
 

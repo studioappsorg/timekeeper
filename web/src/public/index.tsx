@@ -4,7 +4,7 @@
  *
  * The pages customers see, no login needed:
  *
- *   /book                       everyone who can be booked
+ *   /book/                      everyone who can be booked (/book works too)
  *   /book/<person>              their booking types
  *   /book/<person>/<type>       choose a time, give details, done
  *   /manage/<token>             the private link from the confirmation: see, move or cancel
@@ -61,7 +61,7 @@ export const embedded = new URLSearchParams(location.search).get('embed') === '1
 
 export function publicPage(path: string): JSX.Element | null {
   let found: Record<string, string> | null;
-  if (path === '/book') return <OrgPage />;
+  if (path === '/book' || path === '/book/') return <OrgPage />;
   if ((found = match('/book/:user', path))) return <UserPage key={found.user} slug={found.user!} />;
   if ((found = match('/book/:user/:type', path))) return <TypePage key={path} slug={found.user!} type={found.type!} />;
   if ((found = match('/manage/:token', path))) return <Manage key={found.token} token={found.token!} />;

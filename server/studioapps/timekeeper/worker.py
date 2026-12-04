@@ -83,7 +83,7 @@ def periodic(conn: sqlite3.Connection, settings: Settings, account: str, transpo
 
 def run_once(settings: Settings, transport: Any = None) -> dict[str, dict[str, int]]:
     accounts = tenancy.all_accounts(settings)
-    if not settings.hosted and settings.account not in accounts:
+    if not settings.hosted and not settings.hub and settings.account not in accounts:
         accounts.append(settings.account)
     results = {}
     for account in accounts:

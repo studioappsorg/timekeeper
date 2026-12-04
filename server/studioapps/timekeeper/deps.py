@@ -37,8 +37,15 @@ AppSettings = Annotated[Settings, Depends(get_settings)]
 
 def get_account(request: Request) -> str:
     """The account this request is for. Self-hosted: the install's one account. Hosted: the
-    subdomain, which must be an account that exists."""
+    subdomain, which must be an account that exists. Behind StudioHub: the one its gateway names."""
     settings: Settings = request.app.state.settings
+    if settings.hub:
+        from .hub import HUB_ACCOUNT
+
+        named = HUB_ACCOUNT.get()
+        if named is None:
+            raise ProblemError(404, "no-account", "Open Timekeeper from StudioHub", None)
+        return named
     if not settings.hosted:
         return settings.account
     name = tenancy.from_host(settings, request.headers.get("host", ""))
@@ -89,12 +96,12 @@ class Person:
 def require_user(
     request: Request,
     conn: Db,
-    bs_session: Annotated[str | None, Cookie(alias=SESSION_COOKIE)] = None,
+    tk_session: Annotated[str | None, Cookie(alias=SESSION_COOKIE)] = None,
     x_csrf_token: Annotated[str | None, Header()] = None,
     authorization: Annotated[str | None, Header()] = None,
 ) -> Person:
     """The signed-in person. Changes must also carry the session's CSRF token, so other
-    websites can't act on someone's behalf. `Authorization: Bearer bsk_…` uses an API key."""
+    websites can't act on someone's behalf. `Authorization: Bearer tkk_…` uses an API key."""
     if authorization and authorization.lower().startswith("bearer "):
         from .apikeys import check
 
@@ -102,7 +109,7 @@ def require_user(
         if key is None:
             raise ProblemError(401, "bad-api-key", "That API key isn't valid", "It may have been revoked.")
         return Person("api", key["name"], "", "owner", None, key["id"])
-    session = load_session(conn, bs_session) if bs_session else None
+    session = load_session(conn, tk_session) if tk_session else None
     if session is None:
         raise ProblemError(401, "unauthorized", "Please log in", None)
     if request.method not in _SAFE_METHODS and not (

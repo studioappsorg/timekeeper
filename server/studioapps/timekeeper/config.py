@@ -16,6 +16,11 @@ Data layout (the same for self-hosted and hosted installs):
 A self-hosted install has one account, called `main` unless set otherwise. A hosted install
 serves many: the account comes from the address (mycompany.getstudioapps.com → mycompany).
 
+Behind StudioHub (STUDIO_HUB=on) the hub says which account each request is for, and the data
+folder is the hub's: each account's database is in the hub's account folder
+(`/data/<account>/timekeeper/`), and what belongs to the install rather than any one account
+(the secret key) is in `/data/_apps/timekeeper/`. StudioHub sets the STUDIO_* variables.
+
 Copyright (c) 2026 Gavin Melhuish
 MIT License; see LICENSE in the project root.
 SPDX-License-Identifier: MIT
@@ -59,6 +64,18 @@ class Settings:
     base_path: str = ""
     """Where the app lives under its address: "" for its own domain, "/timekeeper" on hosted."""
 
+    hub: bool = False
+    """Behind StudioHub: it signs people in and names the account on every request (hub.py)."""
+
+    gateway_ips: tuple[str, ...] = ()
+    """Behind StudioHub: the gateway's addresses, the only ones whose X-Studio-* headers count."""
+
+    hub_url: str = ""
+    """Behind StudioHub: its internal address, for its keys and its list of people."""
+
+    app_credential: str = ""
+    """Behind StudioHub: this install's credential for the hub's API."""
+
     worker: bool = True
     """Run the background worker (emails, reminders, calendar refreshes). Tests turn it off and
     run it by hand."""
@@ -68,8 +85,13 @@ class Settings:
         return self.base_url.startswith("https://") or self.hosted
 
     @property
+    def install_dir(self) -> Path:
+        """What belongs to the install, not to an account: the secret key."""
+        return self.data_dir / "_apps" / APP_FOLDER if self.hub else self.data_dir
+
+    @property
     def secret_path(self) -> Path:
-        return self.data_dir / "secret.key"
+        return self.install_dir / "secret.key"
 
     def account_dir(self, account: str) -> Path:
         return self.data_dir / account / APP_FOLDER
@@ -82,14 +104,22 @@ class Settings:
 
     def public_url(self, account: str) -> str:
         """The address people use for this account, with no trailing slash."""
+        if self.hub:
+            # StudioHub gives the whole address, path included; on a hosted hub it holds
+            # {account} (https://{account}.getstudioapps.com/timekeeper).
+            address = self.base_url.replace("{account}", account)
+            return address if address.endswith(self.base_path) else address + self.base_path
         if self.hosted:
             return f"https://{account}.{self.hosted_domain}{self.base_path}"
         return self.base_url + self.base_path
 
     @classmethod
     def from_env(cls) -> Settings:
-        hosted = _flag("TIMEKEEPER_HOSTED")
-        base_path = os.environ.get("TIMEKEEPER_BASE_PATH", "/timekeeper" if hosted else "").strip().rstrip("/")
+        hub = _flag("STUDIO_HUB")
+        hosted = _flag("TIMEKEEPER_HOSTED") and not hub
+        default_path = "/timekeeper" if hosted or hub else ""
+        base_path = os.environ.get("STUDIO_BASE_PATH" if hub else "TIMEKEEPER_BASE_PATH", default_path)
+        base_path = base_path.strip().rstrip("/")
         if base_path and not base_path.startswith("/"):
             base_path = "/" + base_path
         return cls(
@@ -100,5 +130,9 @@ class Settings:
             hosted=hosted,
             hosted_domain=os.environ.get("TIMEKEEPER_HOSTED_DOMAIN", "getstudioapps.com").strip().lower(),
             base_path=base_path,
+            hub=hub,
+            gateway_ips=tuple(ip.strip() for ip in os.environ.get("STUDIO_GATEWAY_IPS", "").split(",") if ip.strip()),
+            hub_url=os.environ.get("STUDIO_HUB_URL", "").strip().rstrip("/"),
+            app_credential=os.environ.get("STUDIO_APP_CREDENTIAL", "").strip(),
             worker=os.environ.get("TIMEKEEPER_WORKER", "1").strip() != "0",
         )

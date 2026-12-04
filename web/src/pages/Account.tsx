@@ -12,7 +12,7 @@
 import { useState } from 'preact/hooks';
 import { api, type Session, type TwoFactor, type User } from '../api';
 import { ZonePicker } from '../pickers';
-import { href } from '../router';
+import { href, HUB } from '../router';
 import { useSession } from '../session';
 import { Button, CopyText, Field, Notice, PageHeader, useSubmit } from '../ui';
 
@@ -58,7 +58,14 @@ function Profile({ user, onSaved }: { user: User; onSaved: () => Promise<void> }
       {error && <Notice tone="error">{error}</Notice>}
       {saved && <Notice tone="success">Saved.</Notice>}
       <div class="form-grid">
-        <Field label="Name" value={name} onValue={setName} required hint="Customers see this on your booking page." />
+        <Field
+          label="Name"
+          value={name}
+          onValue={setName}
+          required
+          readOnly={HUB}
+          hint={HUB ? 'Customers see this on your booking page. Change it in StudioHub.' : 'Customers see this on your booking page.'}
+        />
         <Field label="Booking address" value={slug} onValue={setSlug} required hint="Letters, numbers and hyphens." />
       </div>
       <ZonePicker

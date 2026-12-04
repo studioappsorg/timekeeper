@@ -20,7 +20,7 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Request, Response
 from pydantic import Field, field_validator
 
-from .. import apikeys, audit, integrations, netguard, secretbox, store, studio
+from .. import apikeys, audit, integrations, netguard, secretbox, store
 from ..db import now, transaction
 from ..deps import Account, Db, OwnerPrincipal
 from ..errors import ProblemError, not_found
@@ -40,7 +40,6 @@ def _https(value: str) -> str:
 @router.get("/integrations", summary="What's connected")
 def get_integrations(conn: Db, _: OwnerPrincipal) -> dict[str, Any]:
     mail = store.get(conn, "campaign") or {}
-    sign_in = studio.config(conn)
     return {
         "jitsi": {"base_url": (store.get(conn, "jitsi") or {}).get("base_url", "")},
         "campaign": {
@@ -48,13 +47,6 @@ def get_integrations(conn: Db, _: OwnerPrincipal) -> dict[str, Any]:
             "url": mail.get("url", ""),
             "list_id": mail.get("list_id", ""),
             "list_name": mail.get("list_name", ""),
-        },
-        "studio": {
-            "connected": sign_in is not None,
-            "from_environment": bool(sign_in and sign_in.get("from_environment")),
-            **{k: (sign_in or {}).get(k, "") for k in ("issuer", "client_id", "hub_url")},
-            "owner_group": (sign_in or {}).get("owner_group", studio.DEFAULT_OWNER_GROUP),
-            "user_group": (sign_in or {}).get("user_group", studio.DEFAULT_USER_GROUP),
         },
     }
 
@@ -121,49 +113,6 @@ def delete_campaign(conn: Db, person: OwnerPrincipal) -> dict[str, Any]:
     with transaction(conn):
         store.forget(conn, "campaign")
         audit.record(conn, person.actor, "integration.campaign_removed")
-    return get_integrations(conn, person)
-
-
-class StudioIn(Strict):
-    issuer: Annotated[str, Field(max_length=300)]
-    client_id: Annotated[str, Field(min_length=1, max_length=200)]
-    client_secret: Annotated[str, Field(max_length=300)] = ""
-    hub_url: Annotated[str, Field(max_length=300)] = ""
-    owner_group: Annotated[str, Field(min_length=1, max_length=100)] = studio.DEFAULT_OWNER_GROUP
-    user_group: Annotated[str, Field(min_length=1, max_length=100)] = studio.DEFAULT_USER_GROUP
-
-    @field_validator("issuer")
-    @classmethod
-    def _issuer(cls, value: str) -> str:
-        return _https(value)
-
-    @field_validator("hub_url")
-    @classmethod
-    def _hub(cls, value: str) -> str:
-        return _https(value) if value.strip() else ""
-
-
-@router.put("/integrations/studio", summary="Connect Sign in with Studio (StudioHub)")
-def put_studio(body: StudioIn, request: Request, conn: Db, account: Account, person: OwnerPrincipal) -> dict[str, Any]:
-    settings = request.app.state.settings
-    studio.discover(body.issuer, request.app.state.http_transport)  # checks the address now
-    old = store.get(conn, studio.SETTING) or {}
-    secret = secretbox.encrypt(settings, body.client_secret) if body.client_secret else old.get("client_secret", "")
-    with transaction(conn):
-        store.put(conn, studio.SETTING, {**body.model_dump(), "client_secret": secret})
-        audit.record(conn, person.actor, "integration.studio", None, issuer=body.issuer)
-    result = get_integrations(conn, person)
-    result["studio"]["callback_url"] = f"{settings.public_url(account)}/api/v1/auth/studio/callback"
-    return result
-
-
-@router.delete("/integrations/studio", summary="Disconnect Sign in with Studio")
-def delete_studio(conn: Db, person: OwnerPrincipal) -> dict[str, Any]:
-    """People who only sign in with Studio can't log in until it's connected again (or they're
-    given a password with `timekeeper reset-password`)."""
-    with transaction(conn):
-        store.forget(conn, studio.SETTING)
-        audit.record(conn, person.actor, "integration.studio_removed")
     return get_integrations(conn, person)
 
 

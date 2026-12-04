@@ -81,7 +81,7 @@ their bookings stay, without their name, email, phone or answers.
 - **Booking page:** your links, and the code to show the booking page in your website.
 - **Email:** your SMTP service (Postmark, SMTP2GO, Mailgun, AuthSMTP or any SMTP server). *Not sent yet* lists anything still being retried.
 - **Messages:** reword any email, or switch it off. `{placeholders}` fill in the booking's details.
-- **Integrations:** Sign in with Studio, Campaign, your own Jitsi server, API keys and webhooks.
+- **Integrations:** Campaign, your own Jitsi server, API keys and webhooks. (Behind StudioHub, people sign in there.)
 - **Security:** require two-factor login for everyone.
 - **Backup:** download everything, or bookings and customers as CSV.
 - **Audit log:** who changed what, kept for a year.
@@ -93,5 +93,5 @@ their bookings stay, without their name, email, phone or answers.
 <script src="https://book.example.com/embed.js" async></script>
 ```
 
-In WordPress, use a *Custom HTML* block. The frame grows to fit the page. Use `/book` for
+In WordPress, use a *Custom HTML* block. The frame grows to fit the page. Use `/book/` for
 everyone, `/book/jane` for one person, or `/book/jane/consultation` for one booking type.

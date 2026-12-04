@@ -8,7 +8,7 @@
  *   <script src="https://book.example.com/embed.js" async></script>
  *
  * The page is shown in a frame that grows to fit it, so there's no scroll bar inside a scroll
- * bar. Works with a person's page, one booking type, or /book for everyone.
+ * bar. Works with a person's page, one booking type, or /book/ for everyone.
  *
  * Copyright (c) 2026 Gavin Melhuish
  * MIT License; see LICENSE in the project root.

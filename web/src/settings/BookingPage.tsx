@@ -17,7 +17,7 @@ import { CopyText, Select } from '../ui';
 export function BookingPageTab() {
   const { session } = useSession();
   const origin = location.origin;
-  const everyone = `${origin}${href('/book')}`;
+  const everyone = `${origin}${href('/book/')}`;
   const mine = `${origin}${href(`/book/${session.user.slug}`)}`;
   const [which, setWhich] = useState(mine);
   const snippet = `<div data-timekeeper="${which}"></div>\n<script src="${origin}${href('/embed.js')}" async></script>`;

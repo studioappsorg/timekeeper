@@ -35,7 +35,7 @@ MAX_ATTEMPTS = 5
 MAX_SENDS = 5
 RESEND_AFTER = timedelta(seconds=30)
 TRUST_LIFETIME = timedelta(days=30)
-TRUST_COOKIE = "bs_trusted"
+TRUST_COOKIE = "tk_trusted"
 REQUIRE_KEY = "require_two_factor"
 
 

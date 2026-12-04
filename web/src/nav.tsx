@@ -10,7 +10,7 @@
  * SPDX-License-Identifier: MIT
  */
 
-import { Link, usePath } from './router';
+import { HUB, Link, usePath } from './router';
 import { useSession } from './session';
 import { useTheme } from './theme';
 
@@ -18,7 +18,7 @@ import { useTheme } from './theme';
 export function Brand({ link = false }: { link?: boolean }) {
   const mark = (
     <>
-      <span class="brand__mark" aria-hidden="true">◷</span> <span class="brand__accent">Booking</span>Studio
+      <span class="brand__mark" aria-hidden="true">◷</span> <span class="brand__accent">Time</span>keeper
     </>
   );
   return link ? (
@@ -40,11 +40,10 @@ const SECTIONS: Array<{ href: string; label: string; also?: string[] }> = [
 
 export function AppBar() {
   const path = usePath();
-  const { session, status, signOut } = useSession();
+  const { session, signOut } = useSession();
   const [theme, setTheme] = useTheme();
   const under = (href: string) => path === href || path.startsWith(`${href}/`);
   const current = (href: string, also: string[] = []) => (href === '/' ? path === '/' : under(href)) || also.some(under);
-  const hub = status?.studio.enabled ? status.studio.hub_url : undefined;
 
   return (
     <header class="app-bar">
@@ -62,11 +61,6 @@ export function AppBar() {
         ))}
       </nav>
       <div class="app-bar__user">
-        {hub && (
-          <a class="app-bar__link" href={hub} title="Your other Studio apps">
-            Apps
-          </a>
-        )}
         <Link href="/help" class={`app-bar__link${path === '/help' ? ' is-active' : ''}`}>
           Help
         </Link>
@@ -82,9 +76,11 @@ export function AppBar() {
         >
           {theme === 'dark' ? '☀' : '☾'}
         </button>
-        <button type="button" class="app-bar__link app-bar__button" onClick={() => void signOut()}>
-          Log out
-        </button>
+        {!HUB && (
+          <button type="button" class="app-bar__link app-bar__button" onClick={() => void signOut()}>
+            Log out
+          </button>
+        )}
       </div>
     </header>
   );

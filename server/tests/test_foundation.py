@@ -165,7 +165,7 @@ def test_two_factor_login(client: TestClient, with_email: dict[str, str]) -> Non
     )
     assert right.status_code == 200
     # Remembered: the next login on this browser skips the code.
-    client.cookies.delete("bs_session")
+    client.cookies.delete("tk_session")
     second = client.post("/api/v1/auth/login", json={"email": "owner@example.com", "password": PASSWORD}).json()
     assert "csrf_token" in second
 
@@ -190,3 +190,12 @@ def test_a_source_checkout_finds_its_web_app() -> None:
     root = Path(__file__).resolve().parents[2]
     assert root / "web" / "dist" == _REPO_WEB
     assert root / "web" == devweb._WEB and (devweb._WEB / "package.json").exists()
+
+
+def test_only_customer_pages_can_be_framed(client: TestClient) -> None:
+    """Booking pages may sit inside another website (embed.js); the team's pages may not, even
+    the ones whose names start the same way."""
+    for path in ("/book", "/book/", "/book/olive/consultation", "/manage/abc"):
+        assert client.get(path).headers["content-security-policy"] == "frame-ancestors *", path
+    for path in ("/bookings", "/bookings/bk_1", "/settings", "/"):
+        assert client.get(path).headers["content-security-policy"] == "frame-ancestors 'self'", path

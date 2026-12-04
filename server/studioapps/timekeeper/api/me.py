@@ -20,7 +20,7 @@ from pydantic import Field
 
 from .. import audit, people
 from ..db import transaction
-from ..deps import Db, SignedIn
+from ..deps import AppSettings, Db, SignedIn
 from ..errors import ProblemError
 from ..schemas import Strict
 from .auth import check_zone
@@ -41,8 +41,10 @@ def get_me(conn: Db, person: SignedIn) -> dict[str, Any]:
 
 
 @router.patch("", summary="Change your name, booking address or time zone")
-def update_me(body: Profile, conn: Db, person: SignedIn) -> dict[str, Any]:
+def update_me(body: Profile, conn: Db, person: SignedIn, settings: AppSettings) -> dict[str, Any]:
     changes = body.model_dump(exclude_none=True)
+    if settings.hub and changes.pop("name", person.name) != person.name:
+        raise ProblemError(409, "managed-by-studiohub", "Your name is kept in StudioHub", "Change it there.")
     if "time_zone" in changes:
         check_zone(changes["time_zone"])
     if "slug" in changes:

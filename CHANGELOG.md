@@ -12,6 +12,16 @@ released under the old name, so there's nothing to migrate.
   hosted installs live at `/timekeeper`.
 - MailStudio is now Campaign, in the app and its API (`/api/v1/integrations/campaign`).
 - Releases can be started from GitHub (Actions → Release → Run workflow), as for Ledger.
+- **Behind StudioHub** (`STUDIO_HUB=on`): sign-in, the account and roles come from the hub's
+  gateway; the hub's `/_studio/` calls (manifest, provisioning, people, sync, stats, moving logins
+  over); customers' pages listed as public paths; StudioHub's bar on the team's pages.
+- The earlier "Sign in with Studio" (OpenID Connect to Pocket ID, roles from groups) is gone:
+  StudioHub's gateway replaced that design.
+- Cookies are `tk_…` and API keys `tkk_…`.
+- Fixed: the team's pages (`/bookings`) could be shown in another website's frame, because the
+  booking pages' rule matched them too. The organisation's booking page link is now `/book/`.
+- Behind StudioHub, webhooks, calendars and Campaign can't be pointed at the Studio apps' own
+  network; on a hosted hub, at no private address.
 - Version numbers restart at 0.11.0, like the other apps before their 1.0; the BookingStudio 0.2–1.0 commits are kept.
 
 ## 1.0.0 (2026-11-25)

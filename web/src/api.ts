@@ -13,7 +13,7 @@
  * SPDX-License-Identifier: MIT
  */
 
-import { BASE } from './router';
+import { BASE, HUB } from './router';
 
 export interface FieldError {
   location: string;
@@ -78,7 +78,9 @@ export async function api<T>(path: string, method: Method = 'GET', body?: unknow
   const data: unknown = await response.json().catch(() => null);
   if (!response.ok) {
     const problem = (data && typeof data === 'object' ? data : null) as Record<string, unknown> | null;
-    if (response.status === 401 && !path.startsWith('/auth/') && !path.startsWith('/public/')) onSignedOut?.();
+    // Behind StudioHub, reloading takes the browser through the hub's sign-in.
+    if (response.status === 401 && HUB && !path.startsWith('/public/')) location.reload();
+    else if (response.status === 401 && !path.startsWith('/auth/') && !path.startsWith('/public/')) onSignedOut?.();
     throw new ApiError(response.status, problem);
   }
   return data as T;
@@ -146,18 +148,13 @@ export interface Session {
   organisation: Organisation;
 }
 
-export interface StudioLogin {
-  enabled: boolean;
-  label?: string;
-  hub_url?: string;
-}
-
 export interface AuthStatus {
   setup_required: boolean;
   hosted: boolean;
   account: string;
   password_reset: boolean;
-  studio: StudioLogin;
+  /** Behind StudioHub: it signs people in, and manages the team. */
+  hub: boolean;
   organisation: { name: string };
   user: Session | null;
 }

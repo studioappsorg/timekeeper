@@ -86,7 +86,7 @@ CREATE TABLE audit_log (
 CREATE INDEX audit_by_time ON audit_log (at);
 CREATE INDEX audit_by_target ON audit_log (target);
 
--- Integration keys (Authorization: Bearer bsk_...). Only the SHA-256 is kept.
+-- Integration keys (Authorization: Bearer tkk_...). Only the SHA-256 is kept.
 CREATE TABLE api_keys (
     id           TEXT PRIMARY KEY,
     name         TEXT NOT NULL,

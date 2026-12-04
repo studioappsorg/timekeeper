@@ -147,6 +147,7 @@ interface FieldProps {
   required?: boolean;
   autoComplete?: string;
   placeholder?: string;
+  readOnly?: boolean;
 }
 
 export function Field({ label, hint, value, onValue, id, type = 'text', ...input }: FieldProps) {

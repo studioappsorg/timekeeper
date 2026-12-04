@@ -3,7 +3,6 @@
  * web/src/pages/Login.tsx
  *
  * Logging in: email and password, then the emailed code when two-factor login is on.
- * "Sign in with Studio" appears when the owner has connected StudioHub.
  *
  * Copyright (c) 2026 Gavin Melhuish
  * MIT License; see LICENSE in the project root.
@@ -11,7 +10,7 @@
  */
 
 import { useState } from 'preact/hooks';
-import { api, apiUrl, type AuthStatus, type CodeNeeded, type Session } from '../api';
+import { api, type AuthStatus, type CodeNeeded, type Session } from '../api';
 import { Brand } from '../nav';
 import { Button, Checkbox, describe, Field, Notice, useSubmit } from '../ui';
 
@@ -20,7 +19,6 @@ export function Login({ status, onDone }: { status: AuthStatus; onDone: (session
   const [password, setPassword] = useState('');
   const [waiting, setWaiting] = useState<CodeNeeded['two_factor'] | null>(null);
   const [forgot, setForgot] = useState(false);
-  const failed = new URLSearchParams(location.search).get('studio_error');
   const { busy, error, onSubmit } = useSubmit(async () => {
     const result = await api<Session | CodeNeeded>('/auth/login', 'POST', { email, password });
     if ('two_factor' in result) setWaiting(result.two_factor);
@@ -34,15 +32,6 @@ export function Login({ status, onDone }: { status: AuthStatus; onDone: (session
       <form class="card auth__card" onSubmit={onSubmit}>
         <Brand />
         <h1>Log in{status.organisation.name ? ` to ${status.organisation.name}` : ''}</h1>
-        {failed && <Notice tone="error">{failed}</Notice>}
-        {status.studio.enabled && (
-          <>
-            <a class="btn btn--primary" href={apiUrl('/auth/studio/start')}>
-              Sign in with Studio
-            </a>
-            <p class="divider small muted">or with your Timekeeper password</p>
-          </>
-        )}
         {error && <Notice tone="error">{error}</Notice>}
         <Field label="Email" type="email" value={email} onValue={setEmail} autoComplete="username" required />
         <Field
@@ -53,7 +42,7 @@ export function Login({ status, onDone }: { status: AuthStatus; onDone: (session
           autoComplete="current-password"
           required
         />
-        <Button type="submit" variant={status.studio.enabled ? 'plain' : 'primary'} busy={busy}>
+        <Button type="submit" variant="primary" busy={busy}>
           Log in
         </Button>
         {status.password_reset ? (

@@ -2,7 +2,7 @@
 Timekeeper ·
 server/studioapps/timekeeper/apikeys.py
 
-API keys for integrations: `Authorization: Bearer bsk_…`.
+API keys for integrations: `Authorization: Bearer tkk_…`.
 
 A key acts with the owner's rights. Only its SHA-256 is stored, so the full key is shown once,
 when it's made.
@@ -22,7 +22,7 @@ from typing import Any
 from .db import now
 from .ids import new_id
 
-PREFIX = "bsk_"
+PREFIX = "tkk_"
 
 
 def _hash(key: str) -> str:

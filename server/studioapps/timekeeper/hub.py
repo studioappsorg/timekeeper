@@ -1,0 +1,628 @@
+"""
+Timekeeper ·
+server/studioapps/timekeeper/hub.py
+
+Running behind StudioHub (STUDIO_HUB=on).
+
+StudioHub signs people in, says which apps they may open and with what role, and sends every
+request for Timekeeper through its gateway (the shared Caddy) at STUDIO_BASE_PATH, e.g.
+/timekeeper. The gateway adds X-Studio-* headers saying which account and person a request is
+for. Here Timekeeper:
+
+- believes those headers only from the gateway (STUDIO_GATEWAY_IPS);
+- keeps each hub account's bookings in the hub's account folder,
+  `<hub data>/<account>/timekeeper/timekeeper.db`, made the first time it's needed;
+- knows people by the hub's id, adding anyone it hasn't met yet as they arrive, with the hub's
+  role for them: Owner, or Team member (who has a booking page and their own calendar);
+- gives each person one Timekeeper session per account, kept by the server and never sent to
+  the browser, so the rest of the app (the security token included) works as it does alone;
+- leaves logging in, two-factor login, passwords and adding or removing people to the hub;
+- lets customers' pages through without anyone signed in: the hub's gateway reads them from
+  the manifest's `public_paths`, and sends only the account;
+- answers the hub's own calls at /_studio/..., which the gateway never lets a browser reach,
+  checking the hub's signed token (EdDSA, keys from the hub's /.well-known/jwks.json).
+
+Without STUDIO_HUB nothing here is used, and Timekeeper runs exactly as before.
+
+Copyright (c) 2026 Gavin Melhuish
+MIT License; see LICENSE in the project root.
+SPDX-License-Identifier: MIT
+"""
+
+from __future__ import annotations
+
+import base64
+import contextvars
+import hashlib
+import hmac
+import json
+import logging
+import re
+import secrets
+import sqlite3
+import threading
+import time
+import urllib.request
+from collections.abc import Awaitable, Callable, MutableMapping
+from datetime import UTC, datetime, timedelta
+from http.cookies import SimpleCookie
+from typing import Annotated, Any
+from urllib.parse import quote, unquote
+
+from cryptography.exceptions import InvalidSignature
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
+from fastapi import APIRouter, Depends, Header, Response
+from pydantic import BaseModel, ConfigDict, Field
+from starlette.concurrency import run_in_threadpool
+
+from . import __version__, audit, people, store, tenancy
+from .config import APP_FOLDER, Settings
+from .db import connect, transaction
+from .errors import MEDIA_TYPE, PROBLEM_BASE, ProblemError
+from .twofactor import TRUST_COOKIE
+
+log = logging.getLogger("timekeeper")
+
+SLUG = APP_FOLDER
+"""The app's name in the hub: its path, its folder in each account, and its tokens' audience."""
+
+ROLES = [
+    {"id": "owner", "name": "Owner"},
+    {"id": "user", "name": "Team member"},
+]
+
+MANIFEST: dict[str, Any] = {
+    "slug": SLUG,
+    "name": "Timekeeper",
+    "version": __version__,
+    "contract": 1,
+    "roles": ROLES,
+    "default_role": "user",
+    "port": 8080,
+    # What customers open without signing in: booking pages, the private link to move or cancel
+    # a booking, the script websites embed, the files those pages load, their API, and calendar
+    # feeds (whose address is the key). "/book/" keeps its slash so "/bookings" isn't public.
+    "public_paths": [
+        "/book/",
+        "/manage/",
+        "/embed.js",
+        "/app.js",
+        "/styles.css",
+        "/api/v1/public/",
+        "/api/v1/feeds/",
+    ],
+    # Scripts may call the API with one of the account's API keys.
+    "api_paths": ["/api/v1/"],
+}
+
+HUB_ACCOUNT: contextvars.ContextVar[str | None] = contextvars.ContextVar("hub_account", default=None)
+"""The account the gateway named for this request (its username, which is its folder)."""
+
+ACCOUNT_ID = re.compile(r"^acc_[A-Za-z0-9]{1,36}$")
+SESSION_KEY = "hub_session_key"
+HUB_ACCOUNT_ID = "hub_account_id"
+
+ASGIApp = Callable[[MutableMapping[str, Any], Any, Any], Awaitable[None]]
+
+
+def _role(value: str) -> str:
+    return value if value in ("owner", "user") else "user"
+
+
+def _iso(moment: datetime) -> str:
+    return moment.isoformat(timespec="milliseconds").replace("+00:00", "Z")
+
+
+# ---------------------------------------------------------------------------
+# Accounts: the hub's, each with its folder
+
+
+_ready: set[tuple[str, str]] = set()
+"""(data folder, account) pairs set up in this process."""
+_ready_lock = threading.Lock()
+
+
+def ensure_account(settings: Settings, account: str, account_id: str = "") -> None:
+    """The hub's account, with its database made and migrated, and the hub's id for it noted."""
+    done = (str(settings.data_dir), account)
+    if done in _ready:
+        return
+    if not tenancy.valid_name(account):
+        raise ProblemError(404, "no-account", "No such account")
+    with _ready_lock:
+        if done in _ready:
+            return
+        conn = connect(tenancy.create(settings, account))
+        try:
+            with transaction(conn):
+                if account_id and store.get(conn, HUB_ACCOUNT_ID) != account_id:
+                    store.put(conn, HUB_ACCOUNT_ID, account_id)
+                org = store.get(conn, "organisation")
+                if not org:  # a new account starts with its hub name until the owner sets one
+                    store.put(conn, "organisation", {**store.organisation(conn), "name": account})
+        finally:
+            conn.close()
+        _ready.add(done)
+
+
+def _open(settings: Settings, account: str) -> sqlite3.Connection:
+    ensure_account(settings, account)
+    return connect(settings.database_path(account))
+
+
+# ---------------------------------------------------------------------------
+# People
+
+
+def upsert_user(conn: sqlite3.Connection, hub_id: str, email: str, name: str, role: str) -> str:
+    """Call inside a transaction. The person's row, made or brought up to date, and switched on.
+    Someone who already logs in here with the same email is linked to the hub's id."""
+    email = email.strip().lower()
+    row = conn.execute("SELECT * FROM users WHERE hub_user_id = ?", (hub_id,)).fetchone()
+    if row is None:
+        row = conn.execute("SELECT * FROM users WHERE email = ?", (email,)).fetchone()
+    if row is None:
+        org = store.organisation(conn)
+        user_id = people.create_user(
+            conn, email=email, name=name, password=None, role=role, time_zone=org["time_zone"],
+            signs_in_with="studio",
+        )  # fmt: skip
+        conn.execute("UPDATE users SET hub_user_id = ? WHERE id = ?", (hub_id, user_id))
+        audit.record(conn, user_id, "user.added", user_id, via="studiohub", role=role)
+        return user_id
+    user_id = str(row["id"])
+    wanted = (hub_id, email, name or row["name"], role, 1)
+    if (row["hub_user_id"], row["email"], row["name"], row["role"], row["active"]) != wanted:
+        clash = conn.execute("SELECT 1 FROM users WHERE email = ? AND id != ?", (email, user_id)).fetchone()
+        conn.execute(
+            "UPDATE users SET hub_user_id = ?, email = ?, name = ?, role = ?, active = 1 WHERE id = ?",
+            (hub_id, row["email"] if clash else email, wanted[2], role, user_id),
+        )
+        if row["role"] != role or not row["active"]:
+            audit.record(conn, user_id, "user.changed", user_id, via="studiohub", role=role)
+    return user_id
+
+
+def switch_off(conn: sqlite3.Connection, user_id: str) -> None:
+    """Call inside a transaction. They can't open Timekeeper or be booked; their bookings stay."""
+    conn.execute("UPDATE users SET active = 0 WHERE id = ?", (user_id,))
+    conn.execute("DELETE FROM sessions WHERE user_id = ?", (user_id,))
+    audit.record(conn, user_id, "user.changed", user_id, via="studiohub", active=False)
+
+
+def _secret(conn: sqlite3.Connection) -> bytes:
+    """This account's key for the server-side sessions (made once)."""
+    found = store.get(conn, SESSION_KEY)
+    if not found:
+        found = secrets.token_hex(32)
+        store.put(conn, SESSION_KEY, found)
+    return bytes.fromhex(found)
+
+
+def _settled_token(
+    conn: sqlite3.Connection, account: str, hub_id: str, who: tuple[str, str, str], csrf: str
+) -> str | None:
+    """The session's cookie value if the person and their session are already as the gateway
+    says (and the session isn't near its end), found without writing anything."""
+    found = store.get(conn, SESSION_KEY)
+    if not found:
+        return None
+    row = conn.execute("SELECT email, name, role, active FROM users WHERE hub_user_id = ?", (hub_id,)).fetchone()
+    email, name, role = who
+    if row is None or (row["email"], row["role"], row["active"]) != (email, role, 1) or (name and row["name"] != name):
+        return None
+    token = "hub." + hmac.new(bytes.fromhex(found), f"{account}:{hub_id}".encode(), hashlib.sha256).hexdigest()
+    session = conn.execute(
+        "SELECT csrf_token, expires_at FROM sessions WHERE token_hash = ?", (people.token_hash(token),)
+    ).fetchone()
+    if session is None or session["csrf_token"] != csrf:
+        return None
+    if datetime.fromisoformat(session["expires_at"]) < datetime.now(UTC) + timedelta(days=1):
+        return None
+    return token
+
+
+def session_for(settings: Settings, account: str, headers: dict[str, str]) -> str | None:
+    """The Timekeeper session for the person the gateway names: their row and session made or
+    brought up to date. Returns the session's cookie value (which only ever travels inside the
+    server), or None when nobody is signed in."""
+    hub_id = headers.get("x-studio-user", "")
+    if not hub_id:
+        return None
+    email = headers.get("x-studio-email", "").strip().lower()
+    name = unquote(headers.get("x-studio-name", ""))
+    role = _role(headers.get("x-studio-role", "user"))
+    csrf = headers.get("x-studio-csrf", "") or secrets.token_urlsafe(24)
+    conn = _open(settings, account)
+    try:
+        settled = _settled_token(conn, account, hub_id, (email, name, role), csrf)
+        if settled:
+            return settled  # the usual case: nothing to write, so no write lock
+        with transaction(conn):
+            user_id = upsert_user(conn, hub_id, email, name, role)
+            mac = hmac.new(_secret(conn), f"{account}:{hub_id}".encode(), hashlib.sha256)
+            token = "hub." + mac.hexdigest()
+            hashed = people.token_hash(token)
+            moment = datetime.now(UTC)
+            row = conn.execute("SELECT csrf_token, expires_at FROM sessions WHERE token_hash = ?", (hashed,)).fetchone()
+            if row is None:
+                conn.execute(
+                    "INSERT INTO sessions (token_hash, user_id, csrf_token, created_at, expires_at, last_seen_at)"
+                    " VALUES (?, ?, ?, ?, ?, ?)",
+                    (hashed, user_id, csrf, _iso(moment), _iso(moment + people.SESSION_LIFETIME), _iso(moment)),
+                )
+                conn.execute("UPDATE users SET last_login_at = ? WHERE id = ?", (_iso(moment), user_id))
+            elif row["csrf_token"] != csrf or datetime.fromisoformat(row["expires_at"]) < moment + timedelta(days=1):
+                conn.execute(
+                    "UPDATE sessions SET csrf_token = ?, expires_at = ? WHERE token_hash = ?",
+                    (csrf, _iso(moment + people.SESSION_LIFETIME), hashed),
+                )
+    finally:
+        conn.close()
+    return token
+
+
+# ---------------------------------------------------------------------------
+# The gateway: only it may say who someone is
+
+
+async def _send_problem(send: Any, status: int, kind: str, title: str, detail: str) -> None:
+    """A problem response (RFC 9457) from the ASGI layers, before FastAPI's handlers."""
+    body = {"type": f"{PROBLEM_BASE}{kind}", "title": title, "status": status, "detail": detail}
+    await send({"type": "http.response.start", "status": status, "headers": [(b"content-type", MEDIA_TYPE.encode())]})
+    await send({"type": "http.response.body", "body": json.dumps(body).encode()})
+
+
+def _studio_path(path: str) -> bool:
+    return path == "/_studio" or path.startswith("/_studio/")
+
+
+class GatewayOnly:
+    """Outermost layer. Requests must come from the gateway, except the hub's own calls to
+    /_studio/ (which carry its signed token) and the health check (Docker's, from inside)."""
+
+    def __init__(self, app: ASGIApp, gateway_ips: tuple[str, ...]) -> None:
+        self.app = app
+        self.gateway_ips = gateway_ips
+
+    async def __call__(self, scope: MutableMapping[str, Any], receive: Any, send: Any) -> None:
+        if scope["type"] not in ("http", "websocket"):
+            return await self.app(scope, receive, send)
+        path: str = scope.get("path", "")
+        peer = (scope.get("client") or ("", 0))[0]
+        if _studio_path(path) or path == "/api/v1/health" or peer in self.gateway_ips:
+            return await self.app(scope, receive, send)
+        await _send_problem(
+            send, 403, "not-through-gateway", "Open Timekeeper from StudioHub", "Timekeeper is behind StudioHub here."
+        )
+        return None
+
+
+# What the hub does instead: logging in and out, two-factor login, passwords and resetting them,
+# and adding, changing or removing people.
+_HUB_DOES = [
+    (
+        frozenset({"POST", "PUT", "DELETE"}),
+        re.compile(
+            r"^/api/v1/auth/(setup|login|login/code|login/resend|logout|password|two-factor/.+|password-reset.*)$"
+        ),
+    ),
+    (frozenset({"GET"}), re.compile(r"^/api/v1/auth/password-reset/.+$")),
+    (frozenset({"POST", "PATCH", "PUT", "DELETE"}), re.compile(r"^/api/v1/users(/.*)?$")),
+]
+
+
+def hub_does(method: str, path: str) -> bool:
+    return any(method in methods and pattern.match(path) for methods, pattern in _HUB_DOES)
+
+
+def _strip_sign_in_cookies(raw: str) -> str:
+    """The browser's cookies without Timekeeper's own sign-in ones (the hub signs people in)."""
+    jar: SimpleCookie = SimpleCookie()
+    try:
+        jar.load(raw)
+    except Exception:
+        return ""
+    ours = (people.SESSION_COOKIE, TRUST_COOKIE)
+    return "; ".join(f"{k}={m.coded_value}" for k, m in jar.items() if k not in ours)
+
+
+class HubScope:
+    """Inside the base path (it sits inside BasePath, so paths here are the app's own): every
+    request is for the account the gateway names, as the person it names, if any."""
+
+    def __init__(self, app: ASGIApp, settings: Settings) -> None:
+        self.app = app
+        self.settings = settings
+
+    async def __call__(self, scope: MutableMapping[str, Any], receive: Any, send: Any) -> None:
+        if scope["type"] != "http":
+            return await self.app(scope, receive, send)
+        path: str = scope.get("path", "")
+        if _studio_path(path) or path == "/api/v1/health":
+            return await self.app(scope, receive, send)
+        if hub_does(scope.get("method", "GET"), path):
+            await _send_problem(
+                send, 409, "managed-by-studiohub", "Managed in StudioHub",
+                "Signing in, passwords and people are looked after in StudioHub.",
+            )  # fmt: skip
+            return None
+        headers = {k.decode("latin-1").lower(): v.decode("latin-1") for k, v in scope.get("headers", [])}
+        account = headers.get("x-studio-account", "")
+        account_id = headers.get("x-studio-account-id", "")
+        if not tenancy.valid_name(account) or not ACCOUNT_ID.match(account_id):
+            await _send_problem(send, 404, "no-account", "No account", "Open Timekeeper from StudioHub.")
+            return None
+        await run_in_threadpool(ensure_account, self.settings, account, account_id)
+        token = None
+        if not headers.get("authorization"):
+            token = await run_in_threadpool(session_for, self.settings, account, headers)
+        cookies = _strip_sign_in_cookies(headers.get("cookie", ""))
+        if token:
+            ours = f"{people.SESSION_COOKIE}={token}"
+            cookies = f"{cookies}; {ours}" if cookies else ours
+        raw = [(k, v) for k, v in scope.get("headers", []) if k.lower() != b"cookie"]
+        if cookies:
+            raw.append((b"cookie", cookies.encode("latin-1")))
+        reset = HUB_ACCOUNT.set(account)
+        try:
+            await self.app(dict(scope, headers=raw), receive, send)
+        finally:
+            HUB_ACCOUNT.reset(reset)
+        return None
+
+
+# ---------------------------------------------------------------------------
+# The hub's signed calls
+
+
+def _unb64(text: str) -> bytes:
+    return base64.urlsafe_b64decode(text + "=" * (-len(text) % 4))
+
+
+def _get_json(url: str, credential: str = "") -> dict[str, Any]:
+    headers = {"Accept": "application/json"}
+    if credential:
+        headers["Authorization"] = f"Bearer {credential}"
+    request = urllib.request.Request(url, headers=headers)
+    with urllib.request.urlopen(request, timeout=10) as response:  # the hub's internal address
+        data: dict[str, Any] = json.loads(response.read())
+        return data
+
+
+class HubKeys:
+    """The hub's public keys, fetched from its /.well-known/jwks.json and fetched again when a
+    token names a key not seen yet (at most once a minute)."""
+
+    def __init__(self, hub_url: str) -> None:
+        self.hub_url = hub_url
+        self.keys: dict[str, Ed25519PublicKey] = {}
+        self._fetched_at = -60.0
+
+    def key(self, kid: str) -> Ed25519PublicKey | None:
+        if kid not in self.keys and time.monotonic() - self._fetched_at > 60:
+            self._fetched_at = time.monotonic()
+            try:
+                document = _get_json(f"{self.hub_url}/.well-known/jwks.json")
+                self.keys = {
+                    k["kid"]: Ed25519PublicKey.from_public_bytes(_unb64(k["x"]))
+                    for k in document.get("keys", [])
+                    if k.get("kty") == "OKP" and k.get("crv") == "Ed25519"
+                }
+            except Exception:
+                log.warning("Couldn't fetch StudioHub's keys from %s", self.hub_url, exc_info=True)
+        return self.keys.get(kid)
+
+    def verify(self, token: str) -> dict[str, Any]:
+        try:
+            head, body, signature = token.split(".")
+            header = json.loads(_unb64(head))
+            claims: dict[str, Any] = json.loads(_unb64(body))
+        except ValueError as exc:
+            raise ProblemError(401, "bad-token", "Not a StudioHub token") from exc
+        key = self.key(str(header.get("kid", ""))) if header.get("alg") == "EdDSA" else None
+        if key is None:
+            raise ProblemError(401, "bad-token", "Unknown signing key")
+        try:
+            key.verify(_unb64(signature), f"{head}.{body}".encode())
+        except InvalidSignature as exc:
+            raise ProblemError(401, "bad-token", "Bad signature") from exc
+        if not isinstance(claims.get("exp"), int) or claims["exp"] < time.time() - 5:
+            raise ProblemError(401, "bad-token", "Expired token")
+        if claims.get("aud") != SLUG:
+            raise ProblemError(401, "bad-token", "Token for another app")
+        return claims
+
+
+def report_started(settings: Settings, attempts: int = 12, wait: float = 5.0) -> None:
+    """Tell the hub which version is running (best effort). Freshly installed, the app starts
+    before the hub has stored its credential, so it tries for a minute."""
+    if not settings.hub_url or not settings.app_credential:
+        return
+    body = json.dumps({"type": "started", "payload": {"version": __version__}}).encode()
+    for attempt in range(attempts):
+        request = urllib.request.Request(
+            f"{settings.hub_url}/_hub/api/apps/{SLUG}/events",
+            data=body,
+            method="POST",
+            headers={"Content-Type": "application/json", "Authorization": f"Bearer {settings.app_credential}"},
+        )
+        try:
+            with urllib.request.urlopen(request, timeout=10) as response:  # the hub's internal address
+                response.read()
+            return
+        except (OSError, ValueError):
+            if attempt + 1 < attempts:
+                time.sleep(wait)
+    log.info("Couldn't tell StudioHub this version started; carrying on")
+
+
+class UserDocument(BaseModel):
+    """What the hub sends for a person (SCIM-style names)."""
+
+    model_config = ConfigDict(extra="ignore")
+    id: Annotated[str, Field(min_length=1, max_length=100)]
+    userName: Annotated[str, Field(min_length=3, max_length=320)]  # SCIM's name for it
+    name: dict[str, str] = Field(default_factory=dict)
+    active: bool = True
+    role: str = "user"
+
+
+class Provision(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    account_id: Annotated[str, Field(min_length=5, max_length=40)]
+
+
+class Revoke(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    user_id: str = ""
+
+
+def studio_router(settings: Settings, keys: HubKeys) -> APIRouter:
+    """/_studio/...: called by the hub on the internal network, never through the gateway."""
+    router = APIRouter(prefix="/_studio", include_in_schema=False)
+
+    def hub_call(authorization: Annotated[str | None, Header()] = None) -> dict[str, Any]:
+        token = (authorization or "").removeprefix("Bearer ").strip()
+        if not token:
+            raise ProblemError(401, "bad-token", "StudioHub's signed token is missing")
+        return keys.verify(token)
+
+    signed = [Depends(hub_call)]
+
+    @router.get("/manifest")
+    def manifest() -> dict[str, Any]:
+        return MANIFEST
+
+    @router.get("/health")
+    def health() -> dict[str, Any]:
+        return {"status": "ok", "version": __version__}
+
+    @router.post("/accounts/{account}/provision", dependencies=signed)
+    def provision(account: str, body: Provision) -> dict[str, Any]:
+        if not ACCOUNT_ID.match(body.account_id):
+            raise ProblemError(422, "bad-account", "Not an account id")
+        ensure_account(settings, account, body.account_id)
+        return {"account": account, "provisioned": True}
+
+    @router.post("/accounts/{account}/deprovision", status_code=204, dependencies=signed)
+    def deprovision(account: str) -> Response:
+        # The hub stops sending anyone; the bookings stay until the account is deleted.
+        return Response(status_code=204)
+
+    @router.put("/accounts/{account}/users/{user_id}", dependencies=signed)
+    def put_user(account: str, user_id: str, body: UserDocument) -> dict[str, Any]:
+        conn = _open(settings, account)
+        try:
+            with transaction(conn):
+                local_id = upsert_user(conn, user_id, body.userName, body.name.get("formatted", ""), _role(body.role))
+                if not body.active:
+                    switch_off(conn, local_id)
+        finally:
+            conn.close()
+        return {"id": local_id}
+
+    @router.delete("/accounts/{account}/users/{user_id}", status_code=204, dependencies=signed)
+    def delete_user(account: str, user_id: str) -> Response:
+        """They no longer have Timekeeper: switched off, so their bookings still say whose they are."""
+        conn = _open(settings, account)
+        try:
+            with transaction(conn):
+                row = conn.execute("SELECT id, active FROM users WHERE hub_user_id = ?", (user_id,)).fetchone()
+                if row is not None and row["active"]:
+                    switch_off(conn, row["id"])
+        finally:
+            conn.close()
+        return Response(status_code=204)
+
+    @router.post("/accounts/{account}/sessions/revoke", status_code=204, dependencies=signed)
+    def revoke(account: str, body: Revoke | None = None) -> Response:
+        # The gateway checks every request with the hub, so nothing here outlives a sign-out;
+        # this just drops the server-side session, which the next request makes again.
+        if body and body.user_id:
+            conn = _open(settings, account)
+            try:
+                with transaction(conn):
+                    conn.execute(
+                        "DELETE FROM sessions WHERE user_id IN (SELECT id FROM users WHERE hub_user_id = ?)",
+                        (body.user_id,),
+                    )
+            finally:
+                conn.close()
+        return Response(status_code=204)
+
+    @router.post("/accounts/{account}/sync", dependencies=signed)
+    def sync(account: str) -> dict[str, Any]:
+        """Bring the account's people in line with the hub's list."""
+        if not settings.hub_url or not settings.app_credential:
+            raise ProblemError(409, "no-hub", "STUDIO_HUB_URL and STUDIO_APP_CREDENTIAL aren't set")
+        listed = _get_json(
+            f"{settings.hub_url}/_hub/api/apps/{SLUG}/accounts/{quote(account)}/users", settings.app_credential
+        )
+        found = [UserDocument.model_validate(u) for u in listed.get("users", [])]
+        conn = _open(settings, account)
+        try:
+            with transaction(conn):
+                keep = {
+                    upsert_user(conn, p.id, p.userName, p.name.get("formatted", ""), _role(p.role))
+                    for p in found
+                    if p.active
+                }
+                for row in conn.execute("SELECT id FROM users WHERE hub_user_id IS NOT NULL AND active = 1").fetchall():
+                    if row["id"] not in keep:
+                        switch_off(conn, row["id"])
+        finally:
+            conn.close()
+        return {"users": len(keep)}
+
+    @router.get("/accounts/{account}/stats", dependencies=signed)
+    def stats(account: str) -> dict[str, Any]:
+        """A few numbers for the hub's dashboard."""
+        conn = _open(settings, account)
+        try:
+            moment = datetime.now(UTC)
+            upcoming = conn.execute(
+                "SELECT COUNT(*) FROM bookings WHERE status IN ('pending', 'confirmed')"
+                " AND start_utc >= ? AND start_utc < ?",
+                (_iso(moment), _iso(moment + timedelta(days=7))),
+            ).fetchone()[0]
+            pending = conn.execute("SELECT COUNT(*) FROM bookings WHERE status = 'pending'").fetchone()[0]
+        finally:
+            conn.close()
+        return {"bookings_next_7_days": upcoming, "waiting_for_approval": pending}
+
+    @router.get("/accounts/{account}/local-users", dependencies=signed)
+    def local_users(account: str) -> dict[str, Any]:
+        """The account's people who log in with a Timekeeper password, for the hub to move
+        over. Never their password hashes."""
+        conn = _open(settings, account)
+        try:
+            rows = conn.execute(
+                "SELECT id, email, name, role FROM users"
+                " WHERE active = 1 AND signs_in_with = 'password' AND password_hash != ? ORDER BY created_at",
+                (people.NO_LOCAL_PASSWORD,),
+            ).fetchall()
+        finally:
+            conn.close()
+        return {"data": [{"id": r["id"], "email": r["email"], "name": r["name"], "role": r["role"]} for r in rows]}
+
+    @router.delete("/accounts/{account}/local-users/{local_id}", status_code=204, dependencies=signed)
+    def delete_local(account: str, local_id: str) -> Response:
+        """They've chosen a StudioHub password: their Timekeeper login goes, their row stays."""
+        conn = _open(settings, account)
+        try:
+            with transaction(conn):
+                changed = conn.execute(
+                    "UPDATE users SET password_hash = ?, signs_in_with = 'studio', two_factor = 0"
+                    " WHERE id = ? AND signs_in_with = 'password'",
+                    (people.NO_LOCAL_PASSWORD, local_id),
+                ).rowcount
+                if changed:
+                    conn.execute("DELETE FROM sessions WHERE user_id = ?", (local_id,))
+                    conn.execute("DELETE FROM trusted_devices WHERE user_id = ?", (local_id,))
+                    audit.record(conn, local_id, "user.changed", local_id, via="studiohub", password=False)
+        finally:
+            conn.close()
+        return Response(status_code=204 if changed else 404)
+
+    return router
