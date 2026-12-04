@@ -23,7 +23,7 @@ import sys
 import threading
 from pathlib import Path
 
-_WEB = Path(__file__).resolve().parents[2] / "web"
+_WEB = Path(__file__).resolve().parents[3] / "web"
 
 
 def start_watch(timeout: float = 60.0) -> subprocess.Popen[str] | None:

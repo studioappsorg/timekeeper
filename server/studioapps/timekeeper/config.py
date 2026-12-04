@@ -28,7 +28,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 # In a source checkout the built web app sits at web/dist; the Docker image copies it to /app/web.
-_REPO_WEB = Path(__file__).resolve().parents[2] / "web" / "dist"
+_REPO_WEB = Path(__file__).resolve().parents[3] / "web" / "dist"
 APP_FOLDER = "timekeeper"
 
 

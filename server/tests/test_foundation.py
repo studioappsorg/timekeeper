@@ -14,6 +14,7 @@ SPDX-License-Identifier: MIT
 from __future__ import annotations
 
 import re
+from pathlib import Path
 
 from fastapi.testclient import TestClient
 
@@ -178,3 +179,14 @@ def test_audit_log_records_changes(client: TestClient, owner: dict[str, str]) ->
     client.put("/api/v1/organisation", json={"name": "Renamed", "time_zone": "Australia/Perth"}, headers=owner)
     actions = [row["action"] for row in client.get("/api/v1/audit").json()["data"]]
     assert "organisation.changed" in actions and "account.set_up" in actions
+
+
+def test_a_source_checkout_finds_its_web_app() -> None:
+    """From a checkout, the server serves web/dist at the top of the repository (and F5's
+    watcher builds web/), however deep the package sits."""
+    from studioapps.timekeeper import devweb
+    from studioapps.timekeeper.config import _REPO_WEB
+
+    root = Path(__file__).resolve().parents[2]
+    assert root / "web" / "dist" == _REPO_WEB
+    assert root / "web" == devweb._WEB and (devweb._WEB / "package.json").exists()
