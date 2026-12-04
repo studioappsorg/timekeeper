@@ -1,26 +1,26 @@
 #!/usr/bin/env bash
-# Timekeeper ·
-# install/install.sh
-#
-# Timekeeper installer:
-#
-# https://getstudioapps.com · https://github.com/studioappsorg/timekeeper
+# Timekeeper installer: https://github.com/studioappsorg/timekeeper
 #
 #   curl -fsSL https://getstudioapps.com/timekeeper | sudo bash
 #
 # On a fresh Ubuntu or Debian server, this:
 #   1. installs Docker (if it isn't there),
 #   2. checks your domain points at this server,
-#   3. sets up Timekeeper with Caddy, which gets and renews the HTTPS certificate,
-#   4. adds a `timekeeper` command for updates, backups and logs, and a daily backup.
+#   3. sets up the server's shared Caddy (the `studioapps` command, from studio-edge),
+#      which every Studio app on the server uses. It holds ports 80 and 443 and gets and
+#      renews each app's HTTPS certificate, so other Studio apps can share the server,
+#   4. runs Timekeeper behind it, and adds a `timekeeper` command for updates, backups and
+#      logs, and a daily backup.
 #
 # Running it again is safe: it keeps your data and settings and updates the setup.
 #
 # Options (all optional; you're asked for anything missing):
-#   --domain booking.example.com  the address Timekeeper will live at
+#   --domain book.example.com   the address Timekeeper will live at
 #   --email you@example.com     for certificate expiry notices from Let's Encrypt
-#   --dir /opt/timekeeper  where it's installed
+#   --dir DIR                   where it's installed (default /opt/studioapps/timekeeper)
 #   --image IMAGE               the Timekeeper container image to run
+#   --edge-script FILE          install the shared Caddy's script from this file, not GitHub
+#   --caddy-extra TEXT          extra lines for Timekeeper's site in Caddy, e.g. "tls internal"
 #   --yes                       don't ask questions (needs --domain)
 #   --skip-dns-check            don't check the domain points here
 #   --dry-run                   write the files, but don't install or start anything
@@ -42,11 +42,19 @@ trap 'printf "\nError: the installer stopped unexpectedly (line %s). Please repo
 
 # Until 1.0 the newest release; from 1.0, the major version (`:1`), so a future 2.0
 # with breaking changes never arrives through `timekeeper update` by surprise.
-# Built and published to GitHub's registry by .github/workflows/release.yml on each vX.Y.Z tag.
 DEFAULT_IMAGE="ghcr.io/studioappsorg/timekeeper:latest"
-# Installs before 1.21.6 pulled from the build server's registry: moved to GitHub's, same tag.
-DEFAULT_DIR="/opt/timekeeper"
+DEFAULT_DIR="/opt/studioapps/timekeeper"
 APP_UID=10001  # the container's timekeeper user
+
+# The shared Caddy's script (studio-edge), pinned to the version this installer was tested
+# with. To move to a newer one, run install/server-test.sh with it, then change both values.
+EDGE_VERSION="0.1.0"
+EDGE_SHA256="e52391e30d05f40ff1c0c42074e36c4658f9892d0be76277d058d7a6cb066bef"
+EDGE_URL="https://github.com/studioappsorg/studio-edge/releases/download/v$EDGE_VERSION/edge-$EDGE_VERSION.sh"
+# Fixed by studio-edge: the shared Caddy is always at 172.31.250.2 on the studioapps network.
+EDGE_DIR="${STUDIOAPPS_EDGE_DIR:-/opt/studioapps/edge}"
+SITE_NAME="timekeeper"
+APP_HOST="timekeeper-app"
 
 # Everything runs from main(), at the very end, so a half-downloaded script does nothing.
 
@@ -75,18 +83,21 @@ valid_domain() {
   [[ $1 =~ ^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$ ]]
 }
 
-usage() { sed -n '5,27p' "$0" 2>/dev/null | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '2,26p' "$0" 2>/dev/null | sed 's/^# \{0,1\}//'; }
 
 # ---------------------------------------------------------------------------
 
 parse_args() {
   DOMAIN=""; ACME_EMAIL=""; DIR="$DEFAULT_DIR"; IMAGE=""; YES=0; DRY_RUN=0; SKIP_DNS=0
+  EDGE_SCRIPT=""; CADDY_EXTRA=""
   while [ $# -gt 0 ]; do
     case $1 in
       --domain) DOMAIN=${2:-}; shift 2 ;;
       --email) ACME_EMAIL=${2:-}; shift 2 ;;
       --dir) DIR=${2:-}; shift 2 ;;
       --image) IMAGE=${2:-}; shift 2 ;;
+      --edge-script) EDGE_SCRIPT=${2:-}; shift 2 ;;
+      --caddy-extra) CADDY_EXTRA=${2:-}; shift 2 ;;
       --yes|-y) YES=1; shift ;;
       --skip-dns-check) SKIP_DNS=1; shift ;;
       --dry-run) DRY_RUN=1; shift ;;
@@ -95,6 +106,9 @@ parse_args() {
     esac
   done
   DOMAIN=$(printf '%s' "$DOMAIN" | tr '[:upper:]' '[:lower:]' | sed 's|^https\{0,1\}://||; s|/.*$||')
+  DIR=${DIR%/}
+  [ -n "$DIR" ] && [ "$DIR" != "/" ] || die "--dir needs a folder, e.g. --dir /opt/studioapps/timekeeper"
+  if [ -n "$EDGE_SCRIPT" ] && [ ! -f "$EDGE_SCRIPT" ]; then die "No such file: $EDGE_SCRIPT"; fi
 }
 
 load_existing() {
@@ -156,6 +170,8 @@ Check its network and firewall settings in your hosting provider's dashboard (ou
 connections must be allowed), then run the installer again."
   fi
   [ -z "$problem" ] && return
+  # For install/server-test.sh, on a machine whose network allows only what the test needs.
+  if [ "${TIMEKEEPER_SKIP_INTERNET_CHECK:-0}" = 1 ]; then warn "(not checked) $problem"; return; fi
   if [ "$DRY_RUN" -eq 1 ]; then warn "(dry run) $problem"; return; fi
   die "$problem"
 }
@@ -163,13 +179,13 @@ connections must be allowed), then run the installer again."
 choose_domain() {
   step "Your Timekeeper address"
   if [ -z "$DOMAIN" ]; then
-    if [ "$YES" -eq 1 ] || ! has_tty; then die "Give the address with --domain, e.g. --domain book.yourname.com"; fi
-    say "Timekeeper needs its own address, like ${bold}book.yourname.com${reset}."
+    if [ "$YES" -eq 1 ] || ! has_tty; then die "Give the address with --domain, e.g. --domain book.yourbusiness.com"; fi
+    say "Timekeeper needs its own address, like ${bold}book.yourbusiness.com${reset}."
     say "In your domain's DNS settings, add an ${bold}A record${reset} for it pointing to this server's IP address."
     while :; do
       DOMAIN=$(ask "Address" | tr '[:upper:]' '[:lower:]' | sed 's|^https\{0,1\}://||; s|/.*$||')
       valid_domain "$DOMAIN" && break
-      warn "That doesn't look like a domain name. Try something like book.yourname.com"
+      warn "That doesn't look like a domain name. Try something like book.yourbusiness.com"
     done
   fi
   valid_domain "$DOMAIN" || die "\"$DOMAIN\" isn't a valid domain name."
@@ -229,23 +245,48 @@ check_dns() {
   done
 }
 
-check_ports() {
-  [ "$DRY_RUN" -eq 1 ] && return
-  command -v ss >/dev/null 2>&1 || return
-  local busy
-  busy=$(ss -ltnpH '( sport = :80 or sport = :443 )' 2>/dev/null | grep -v docker-proxy || true)
-  if [ -n "$busy" ]; then
-    warn "Something else is using port 80 or 443:"
-    printf '%s\n' "$busy" >&2
-    die "Stop that web server (for example: systemctl disable --now nginx apache2), then run the installer again."
+# ---------------------------------------------------------------------------
+# The shared Caddy (studio-edge)
+
+version_at_least() { printf '%s\n%s\n' "$2" "$1" | sort -V -C; }
+
+install_edge() {
+  step "The shared Caddy"
+  if [ "$DRY_RUN" -eq 1 ]; then say "${dim}(dry run: would install studioapps $EDGE_VERSION and start the shared Caddy)${reset}"; return; fi
+  local have=""
+  if command -v studioapps >/dev/null 2>&1; then have=$(studioapps version 2>/dev/null || true); fi
+  if [ -n "$have" ] && [ -z "$EDGE_SCRIPT" ] && version_at_least "$have" "$EDGE_VERSION"; then
+    ok "The studioapps command is already here ($have)"
+    return
   fi
+  local tmp sum
+  tmp=$(mktemp)
+  if [ -n "$EDGE_SCRIPT" ]; then
+    cp "$EDGE_SCRIPT" "$tmp"
+    sum=$(sha256sum "$tmp" | cut -d' ' -f1)
+    [ "$sum" = "$EDGE_SHA256" ] || warn "$EDGE_SCRIPT isn't the tested studio-edge $EDGE_VERSION (SHA-256 $sum). Using it anyway, as asked."
+  else
+    if ! curl -fsSL --max-time 60 "$EDGE_URL" -o "$tmp"; then
+      rm -f "${tmp:?}"
+      die "Couldn't download the shared Caddy's script from $EDGE_URL"
+    fi
+    sum=$(sha256sum "$tmp" | cut -d' ' -f1)
+    if [ "$sum" != "$EDGE_SHA256" ]; then
+      rm -f "${tmp:?}"
+      die "The shared Caddy's script from $EDGE_URL isn't the one this installer was tested with (SHA-256 $sum, expected $EDGE_SHA256). Nothing was changed."
+    fi
+  fi
+  install -m 0755 "$tmp" /usr/local/bin/studioapps
+  rm -f "${tmp:?}"
+  ok "Installed the studioapps command ($(studioapps version))"
 }
 
-open_firewall() {
-  [ "$DRY_RUN" -eq 1 ] && return
-  if command -v ufw >/dev/null 2>&1 && ufw status 2>/dev/null | grep -q "Status: active"; then
-    ufw allow 80/tcp >/dev/null && ufw allow 443/tcp >/dev/null && ufw allow 443/udp >/dev/null
-    ok "Opened ports 80 and 443 in the firewall"
+ensure_edge() {
+  [ "$DRY_RUN" -eq 1 ] && return 0
+  if [ -n "$ACME_EMAIL" ]; then
+    studioapps edge ensure --email "$ACME_EMAIL"
+  else
+    studioapps edge ensure
   fi
 }
 
@@ -274,56 +315,48 @@ services:
     restart: unless-stopped
     environment:
       TIMEKEEPER_BASE_URL: https://${TIMEKEEPER_DOMAIN}
-      # Only Caddy can reach the app, so its forwarded client addresses are trusted.
-      TIMEKEEPER_TRUSTED_PROXIES: "*"
+      # Requests come only through the server's shared Caddy, which is always at 172.31.250.2.
+      # Forwarded client addresses (used to slow down password guessing and floods of
+      # bookings) are trusted from it only.
+      TIMEKEEPER_TRUSTED_PROXIES: "172.31.250.2"
     volumes:
       - ./data:/data
+    networks:
+      default: {}
+      studioapps:
+        aliases: [timekeeper-app]
     logging:
       driver: local
       options:
         max-size: 10m
 
-  caddy:
-    image: caddy:2
-    restart: unless-stopped
-    depends_on:
-      - app
-    ports:
-      - "80:80"
-      - "443:443"
-      - "443:443/udp"
-    environment:
-      TIMEKEEPER_DOMAIN: ${TIMEKEEPER_DOMAIN}
-    volumes:
-      - ./Caddyfile:/etc/caddy/Caddyfile:ro
-      - caddy_data:/data
-      - caddy_config:/config
-    logging:
-      driver: local
-      options:
-        max-size: 10m
-
-volumes:
-  caddy_data:
-  caddy_config:
+networks:
+  # The shared Caddy's network, made by `studioapps edge ensure`.
+  studioapps:
+    external: true
 EOF
 }
 
-write_caddyfile() {
+# Timekeeper's site in the shared Caddy. The `studio` snippet adds compression, HSTS and
+# an access log (timekeeper logs access).
+write_site() {
   {
-    printf '# Written by the Timekeeper installer. Caddy gets and renews the HTTPS certificate.\n'
-    if [ -n "$ACME_EMAIL" ]; then printf '{\n\temail %s\n}\n\n' "$ACME_EMAIL"; fi
-    cat <<'EOF'
-{$TIMEKEEPER_DOMAIN} {
-	encode zstd gzip
-	header Strict-Transport-Security "max-age=31536000"
-	request_body {
-		max_size 5MB
-	}
-	reverse_proxy app:8080
+    printf '# Written by the Timekeeper installer (%s). Re-running it replaces this file.\n' "$DIR"
+    printf '%s {\n' "$DOMAIN"
+    printf '\timport studio %s\n' "$SITE_NAME"
+    printf '\trequest_body {\n\t\tmax_size 5MB\n\t}\n'
+    if [ -n "$CADDY_EXTRA" ]; then printf '%s\n' "$CADDY_EXTRA" | sed 's/^/\t/'; fi
+    printf '\treverse_proxy %s:8080\n' "$APP_HOST"
+    printf '}\n'
+  } > "$DIR/$SITE_NAME.caddy"
 }
-EOF
-  } > "$DIR/Caddyfile"
+
+add_site() {
+  step "Adding https://$DOMAIN to the shared Caddy"
+  if [ "$DRY_RUN" -eq 1 ]; then say "${dim}(dry run: would run studioapps site add $SITE_NAME)${reset}"; return; fi
+  if ! studioapps site add "$SITE_NAME" --file "$DIR/$SITE_NAME.caddy"; then
+    die "The shared Caddy refused Timekeeper's site (see above), so nothing changed there. Fix $DIR/$SITE_NAME.caddy and run the installer again."
+  fi
 }
 
 write_files() {
@@ -331,10 +364,10 @@ write_files() {
   mkdir -p "$DIR/data" "$DIR/backups"
   write_env
   write_compose
-  write_caddyfile
+  write_site
   if [ "$DRY_RUN" -eq 0 ]; then chown -R "$APP_UID:$APP_UID" "$DIR/data"; fi
   chmod 700 "$DIR/backups"
-  ok "compose.yml, Caddyfile and .env"
+  ok "compose.yml, $SITE_NAME.caddy and .env"
 }
 
 install_command() {
@@ -349,7 +382,7 @@ install_command() {
 
 # The `timekeeper` command installed on the server.
 write_ctl() {
-  printf '#!/usr/bin/env bash\nTIMEKEEPER_DIR=%q\n' "$DIR"
+  printf '#!/usr/bin/env bash\nTIMEKEEPER_DIR=%q\nEDGE_DIR=%q\nSITE_NAME=%q\n' "$DIR" "$EDGE_DIR" "$SITE_NAME"
   cat <<'EOF'
 # Manage Timekeeper. Installed by the Timekeeper installer.
 set -euo pipefail
@@ -361,14 +394,21 @@ usage() {
   cat <<USAGE
 Usage: timekeeper COMMAND
 
-  status                     Is it running? Shows the address and version.
-  logs [app|caddy]           Follow the logs (Ctrl+C to stop).
+  status                     Is it running? Shows the address, and what the shared Caddy serves.
+  logs [app|caddy|access]    Follow the app's log, the shared Caddy's, or Timekeeper's
+                             access log (Ctrl+C to stop).
   update                     Get the latest version and restart. Your data is backed up first.
   backup [--keep N]          Back up the database and secret key to $TIMEKEEPER_DIR/backups.
   restore FILE               Replace everything with a backup (asks first).
   restart | stop | start
   reset-password EMAIL       Set a new password for someone who's locked out.
+  two-factor-off EMAIL       Turn off two-factor login for someone who can't get their code.
+  uninstall                  Stop Timekeeper and take its site off the shared Caddy.
+                             The data and backups are kept in $TIMEKEEPER_DIR.
   version
+
+The shared Caddy, which other Studio apps on this server also use, has its own command:
+studioapps (try: studioapps sites).
 USAGE
 }
 
@@ -390,6 +430,21 @@ backup() {
     find backups -maxdepth 1 -name 'timekeeper-*.tar.gz' | sort -r | tail -n +"$((keep + 1))" | xargs -r rm -f
   fi
   [ "$quiet" -eq 1 ] || echo "Backed up to $TIMEKEEPER_DIR/$file"
+}
+
+uninstall() {
+  local answer
+  printf 'This stops Timekeeper and takes https://%s off the shared Caddy.\n' "$(domain)"
+  printf 'Your data and backups stay in %s. Type "uninstall" to continue: ' "$TIMEKEEPER_DIR"
+  read -r answer
+  [ "$answer" = "uninstall" ] || { echo "Cancelled."; exit 1; }
+  backup || true
+  studioapps site remove "$SITE_NAME" || true
+  compose down
+  rm -f /usr/local/bin/timekeeper /etc/cron.daily/timekeeper-backup
+  echo "Timekeeper is uninstalled. Its data and backups are still in $TIMEKEEPER_DIR;"
+  echo "delete that folder too if you no longer need them."
+  echo "The shared Caddy keeps running for any other Studio apps (studioapps sites)."
 }
 
 restore() {
@@ -417,8 +472,16 @@ case ${1:-help} in
     compose ps
     printf '\nAddress: https://%s\n' "$(domain)"
     curl -fsS --max-time 5 "https://$(domain)/api/v1/health" && echo || echo "Not answering at https://$(domain) yet."
+    printf '\nThe shared Caddy:\n'
+    studioapps sites || true
     ;;
-  logs) shift; compose logs -f --tail 200 "$@" ;;
+  logs)
+    case ${2:-app} in
+      caddy) docker logs -f --tail 200 studioapps-edge ;;
+      access) tail -n 200 -f "$EDGE_DIR/data/logs/$SITE_NAME.log" ;;
+      *) compose logs -f --tail 200 app ;;
+    esac
+    ;;
   update)
     backup
     compose pull --ignore-pull-failures  # an image built on this server has nothing to pull
@@ -432,7 +495,9 @@ case ${1:-help} in
   stop) compose stop ;;
   start) compose up -d ;;
   reset-password) compose exec -T app timekeeper reset-password --email "${2:?Usage: timekeeper reset-password EMAIL}" ;;
-  version) compose exec -T app python -c "import studioapps.timekeeper; print(studioapps.timekeeper.__version__)" ;;
+  two-factor-off) compose exec -T app timekeeper two-factor-off "${2:?Usage: timekeeper two-factor-off EMAIL}" ;;
+  uninstall) uninstall ;;
+  version) compose exec -T app python -c "import studioapps.timekeeper as t; print(t.__version__)" ;;
   help|--help|-h) usage ;;
   *) usage; exit 1 ;;
 esac
@@ -446,9 +511,14 @@ start() {
   if [ "$DRY_RUN" -eq 1 ]; then say "${dim}(dry run: would run docker compose pull and up)${reset}"; return; fi
   (cd "$DIR" && docker compose pull --quiet --ignore-pull-failures && docker compose up -d --remove-orphans) \
     || die "Starting failed. See: cd $DIR && docker compose logs"
+  ok "Timekeeper is running"
+}
+
+wait_for_https() {
+  [ "$DRY_RUN" -eq 1 ] && return
   say "Waiting for the HTTPS certificate (usually under a minute)..."
-  local i
-  for i in $(seq 1 60); do
+  local i tries=${TIMEKEEPER_HTTPS_WAIT:-60}  # install/server-test.sh checks for itself
+  for i in $(seq 1 "$tries"); do
     if curl -fsS --max-time 5 "https://$DOMAIN/api/v1/health" >/dev/null 2>&1; then
       ok "Running at https://$DOMAIN"
       return
@@ -458,7 +528,7 @@ start() {
   done
   warn "Timekeeper started, but https://$DOMAIN isn't answering yet."
   say "Check the domain's A record, and that ports 80 and 443 are open in your provider's firewall."
-  say "Then see what Caddy says: timekeeper logs caddy"
+  say "Then see what the shared Caddy says: timekeeper logs caddy"
 }
 
 finish() {
@@ -472,6 +542,7 @@ finish() {
   say ""
   say "  Useful commands:  timekeeper status | logs | update | backup"
   say "  Your data:        $DIR/data   (backed up daily to $DIR/backups)"
+  say "  The shared Caddy: studioapps sites   (other Studio apps can now join this server)"
   say ""
 }
 
@@ -484,11 +555,13 @@ main() {
   choose_domain
   install_docker
   check_dns
-  check_ports
-  open_firewall
+  install_edge
+  ensure_edge || die "The shared Caddy didn't start (see above)."
   write_files
   install_command
   start
+  add_site
+  wait_for_https
   finish
 }
 

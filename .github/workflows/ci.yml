@@ -86,14 +86,60 @@ jobs:
           path: server/e2e-failures/
           if-no-files-found: ignore
 
+  studiohub:
+    # Behind the current StudioHub and a real Caddy 2.10: tests/live. The hub signs people in,
+    # provisions the account with signed calls, and lets customers' pages through.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/checkout@v5
+        with:
+          repository: studioappsorg/studio_hub
+          path: studio_hub
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci && npm run build
+        working-directory: web
+      - name: StudioHub and Caddy
+        run: |
+          python -m venv "$RUNNER_TEMP/hub"
+          "$RUNNER_TEMP/hub/bin/pip" install -q -e studio_hub/server
+          curl -fsSL https://github.com/caddyserver/caddy/releases/download/v2.10.2/caddy_2.10.2_linux_amd64.tar.gz \
+            | tar -xz -C "$RUNNER_TEMP" caddy
+      - run: pip install -e ".[dev]" && pytest tests/live -q -rs
+        working-directory: server
+        env:
+          STUDIOHUB_PYTHON: ${{ runner.temp }}/hub/bin/python
+          TIMEKEEPER_CADDY: ${{ runner.temp }}/caddy
+
   installer:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - name: Lint the installer
-        run: shellcheck install/install.sh
-      - name: Dry run, as people run it (piped into bash)
+      - run: shellcheck install/install.sh install/server-test.sh
+      - name: Installer dry run, as people run it (piped into bash; writes the files, starts nothing)
         run: |
-          bash install/install.sh --dry-run --dir "$RUNNER_TEMP/bs" --domain booking.example.com < /dev/null
-          shellcheck "$RUNNER_TEMP/bs/timekeeper"
-          docker compose --project-directory "$RUNNER_TEMP/bs" config --quiet
+          bash install/install.sh --dry-run --dir "$RUNNER_TEMP/tk" --domain book.example.com --yes < /dev/null
+          bash -n "$RUNNER_TEMP/tk/timekeeper"
+          shellcheck "$RUNNER_TEMP/tk/timekeeper"
+          grep -q 'TIMEKEEPER_TRUSTED_PROXIES: "172.31.250.2"' "$RUNNER_TEMP/tk/compose.yml"
+          grep -q "aliases: \[timekeeper-app\]" "$RUNNER_TEMP/tk/compose.yml"
+          if grep -q "^  caddy:" "$RUNNER_TEMP/tk/compose.yml"; then echo "::error::compose.yml has its own Caddy"; exit 1; fi
+          grep -q "reverse_proxy timekeeper-app:8080" "$RUNNER_TEMP/tk/timekeeper.caddy"
+          docker network create studioapps
+          docker compose --project-directory "$RUNNER_TEMP/tk" config --quiet
+      - name: The pinned shared Caddy script is published, byte for byte
+        run: |
+          version=$(sed -n 's/^EDGE_VERSION="\(.*\)"$/\1/p' install/install.sh)
+          sum=$(sed -n 's/^EDGE_SHA256="\(.*\)"$/\1/p' install/install.sh)
+          curl -fsSL "https://github.com/studioappsorg/studio-edge/releases/download/v$version/edge-$version.sh" -o edge.sh
+          echo "$sum  edge.sh" | sha256sum -c -
+
+  # The addresses job (studioappsorg/studio-checks: check.py repo . timekeeper) joins when
+  # Timekeeper is added to addresses.json, with its first release.

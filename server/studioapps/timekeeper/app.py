@@ -140,12 +140,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     if settings.hub:
         app.include_router(hub.studio_router(settings, hub.HubKeys(settings.hub_url)))
     app.include_router(web.router)  # last: it answers every other GET with the web app
-    # Middleware added last runs first: behind StudioHub a request goes GatewayOnly → BasePath
-    # → HubScope → the app.
+    # Middleware added last runs first: behind StudioHub a request goes GatewayOnly → the
+    # visitor's address from X-Forwarded-For (believed from the gateway alone) → BasePath →
+    # HubScope → the app.
     if settings.hub:
         app.add_middleware(hub.HubScope, settings=settings)
     if settings.base_path:
         app.add_middleware(BasePath, base=settings.base_path)
     if settings.hub:
+        from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
+
+        app.add_middleware(ProxyHeadersMiddleware, trusted_hosts=list(settings.gateway_ips))
         app.add_middleware(hub.GatewayOnly, gateway_ips=settings.gateway_ips)
     return app

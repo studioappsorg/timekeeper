@@ -18,6 +18,11 @@ released under the old name, so there's nothing to migrate.
 - The earlier "Sign in with Studio" (OpenID Connect to Pocket ID, roles from groups) is gone:
   StudioHub's gateway replaced that design.
 - Cookies are `tk_…` and API keys `tkk_…`.
+- The installer runs Timekeeper behind the server's shared Caddy (studio-edge 0.1.0, pinned by
+  SHA-256), in `/opt/studioapps/timekeeper`, so other Studio apps can share the server. The
+  `timekeeper` command gains `logs access`, `two-factor-off` and `uninstall`.
+  `install/server-test.sh` runs the real installer on a throwaway VM.
+- Tested behind a real StudioHub and Caddy (`tests/live`, also in CI).
 - Fixed: the team's pages (`/bookings`) could be shown in another website's frame, because the
   booking pages' rule matched them too. The organisation's booking page link is now `/book/`.
 - Behind StudioHub, webhooks, calendars and Campaign can't be pointed at the Studio apps' own

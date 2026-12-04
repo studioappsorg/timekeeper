@@ -29,7 +29,7 @@ Cal.diy is used as a **reference implementation**, not a codebase to strip down.
 | Backend | Python, unspecified | **Python + FastAPI**, OpenAPI docs, ruff, mypy, pytest | Studio Apps standard. |
 | Database | SQLite or MySQL chosen at install | **SQLite only** | Studio Apps keep user data in SQLite files. One engine means one set of locking rules, one test matrix, no install-time question. MySQL stays a possible scale-out option later, not a v1 feature. |
 | Data access | SQLAlchemy + Alembic | Plain SQL with a thin data layer; numbered SQL migration files run at startup | Matches Campaign (no ORM). Fewer dependencies; migrations still versioned. |
-| Server | Gunicorn + Nginx | **Uvicorn inside Docker, Caddy in front** (automatic HTTPS) | Studio Apps installer pattern. The app's installer runs its own Caddy on 80/443 until the planned shared Caddy lands across all apps. |
+| Server | Gunicorn + Nginx | **Uvicorn inside Docker, Caddy in front** (automatic HTTPS) | Studio Apps installer pattern. The installer puts the app behind the server's shared Caddy (studio-edge), as the other Studio apps' do. |
 | Deployment | Unspecified | Docker image on **GHCR** built by GitHub Actions on release tags; one-line installer | Same as AstrologyStudio. |
 | Desktop | Electron where required | Not planned | Booking is inherently a server-side, public-facing app. |
 | Auth | "Standard Studio Apps auth" | Local login with emailed 2FA code; **StudioHub** sign-in on hosted and when installed | Matches the current Studio Apps sign-in decisions. |
@@ -231,7 +231,7 @@ Tests include a concurrency test that fires many simultaneous requests at one sl
 ## 9. Sign-in and permissions
 
 - **Self-hosted:** local username/password with emailed 5–6 digit 2FA code, as in Ledger. If StudioHub is installed on the server, "Sign in with Studio" is available and local login keeps working.
-- **Hosted:** StudioHub is the only login; `mycompany.getstudioapps.com/booking` opens the app.
+- **Hosted:** StudioHub is the only login; `mycompany.getstudioapps.com/timekeeper` opens the app.
 - **Roles:** Owner (settings, SMTP, users, all bookings) and User (own availability, types and bookings).
 - **Customers** never sign in. Abuse protection on public routes: rate limits per IP, a honeypot field, optional email verification for bookings on a type.
 - Every app includes the Studio Apps app switcher when StudioHub is present.

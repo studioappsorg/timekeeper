@@ -122,15 +122,16 @@ _ready: set[tuple[str, str]] = set()
 _ready_lock = threading.Lock()
 
 
-def ensure_account(settings: Settings, account: str, account_id: str = "") -> None:
-    """The hub's account, with its database made and migrated, and the hub's id for it noted."""
+def ensure_account(settings: Settings, account: str, account_id: str = "", name: str = "") -> None:
+    """The hub's account, with its database made and migrated, and the hub's id for it noted.
+    A new account is named as the hub names it (or by its username) until the owner changes it."""
     done = (str(settings.data_dir), account)
-    if done in _ready:
+    if done in _ready and not name:
         return
     if not tenancy.valid_name(account):
         raise ProblemError(404, "no-account", "No such account")
     with _ready_lock:
-        if done in _ready:
+        if done in _ready and not name:
             return
         conn = connect(tenancy.create(settings, account))
         try:
@@ -138,8 +139,8 @@ def ensure_account(settings: Settings, account: str, account_id: str = "") -> No
                 if account_id and store.get(conn, HUB_ACCOUNT_ID) != account_id:
                     store.put(conn, HUB_ACCOUNT_ID, account_id)
                 org = store.get(conn, "organisation")
-                if not org:  # a new account starts with its hub name until the owner sets one
-                    store.put(conn, "organisation", {**store.organisation(conn), "name": account})
+                if not org or (name and org.get("name") == account):
+                    store.put(conn, "organisation", {**store.organisation(conn), "name": name or account})
         finally:
             conn.close()
         _ready.add(done)
@@ -471,6 +472,8 @@ class UserDocument(BaseModel):
 class Provision(BaseModel):
     model_config = ConfigDict(extra="ignore")
     account_id: Annotated[str, Field(min_length=5, max_length=40)]
+    name: Annotated[str, Field(max_length=200)] = ""
+    """The account's display name, when the hub sends it ("Acme Clinic" for acme-clinic)."""
 
 
 class Revoke(BaseModel):
@@ -502,7 +505,7 @@ def studio_router(settings: Settings, keys: HubKeys) -> APIRouter:
     def provision(account: str, body: Provision) -> dict[str, Any]:
         if not ACCOUNT_ID.match(body.account_id):
             raise ProblemError(422, "bad-account", "Not an account id")
-        ensure_account(settings, account, body.account_id)
+        ensure_account(settings, account, body.account_id, body.name.strip())
         return {"account": account, "provisioned": True}
 
     @router.post("/accounts/{account}/deprovision", status_code=204, dependencies=signed)

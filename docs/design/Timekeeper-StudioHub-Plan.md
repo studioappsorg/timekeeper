@@ -24,7 +24,7 @@ The app is named **Timekeeper**, a one-word name like Campaign, Ledger and Pages
 | Env prefix | `TIMEKEEPER_` (e.g. `TIMEKEEPER_BASE_URL`, `TIMEKEEPER_DATA_DIR`) |
 
 BookingStudio was never released under its old name, so nothing needs `old_images`.
-`booking.getstudioapps.com` (the installer address in the original design) goes on the retired
+The original design's installer subdomain (`booking.` on getstudioapps.com) goes on the retired
 list.
 
 ## 2. Repository setup (iteration T0)

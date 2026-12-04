@@ -25,9 +25,11 @@ On a fresh Ubuntu or Debian server, with a domain name pointing at it:
 curl -fsSL https://getstudioapps.com/timekeeper | sudo bash
 ```
 
-The installer sets up Docker, Timekeeper and Caddy (which handles HTTPS), a `timekeeper`
-command for updates and backups, and a daily backup. Open your address: the first person to
-sign up becomes the owner. See [install/README.md](install/README.md).
+The installer sets up Docker and the server's shared Caddy (which handles HTTPS for every Studio
+app on the server), runs Timekeeper behind it, and adds a `timekeeper` command for updates and
+backups, and a daily backup. Open your address: the first person to sign up becomes the owner.
+See [install/README.md](install/README.md). To run it with the other Studio apps behind one
+sign-in, install [StudioHub](https://getstudioapps.com/hub) and add Timekeeper there.
 
 ## Behind StudioHub
 

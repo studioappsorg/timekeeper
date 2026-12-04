@@ -183,6 +183,16 @@ def test_provisioning_makes_the_accounts_folder(app: TestClient, behind: Setting
         assert json.loads(org[0])["name"] == "acme"
     finally:
         conn.close()
+    # When the hub sends the account's name, a new account takes it; one the owner named keeps theirs.
+    app.post(
+        "/_studio/accounts/acme/provision", json={"account_id": IDS["acme"], "name": "Acme Bakery"}, headers=signed()
+    )
+    assert app.get(f"{BASE}/public/page", headers=visitor()).json()["organisation"]["name"] == "Acme Bakery"
+    app.put(f"{BASE}/organisation", json={"name": "Acme's"}, headers=person())
+    app.post(
+        "/_studio/accounts/acme/provision", json={"account_id": IDS["acme"], "name": "Acme Bakery"}, headers=signed()
+    )
+    assert app.get(f"{BASE}/public/page", headers=visitor()).json()["organisation"]["name"] == "Acme's"
 
 
 def test_signed_in_through_the_gateway(app: TestClient) -> None:
@@ -389,3 +399,22 @@ def test_no_stray_account_behind_the_hub(app: TestClient, behind: Settings) -> N
     app.get(f"{BASE}/auth/status", headers=person())
     assert set(worker.run_once(behind)) == {"acme"}
     assert not (behind.data_dir / "main").exists()
+
+
+def test_visitors_are_known_by_their_own_address(app: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Behind the gateway every request comes from it; the visitor's own address (for slowing
+    down too many bookings) is the one the gateway forwards, and only the gateway's counts."""
+    import studioapps.timekeeper.api.public as public
+
+    seen: list[str] = []
+    real = public._client
+
+    def record(request: Any) -> str:
+        seen.append(real(request))
+        return seen[-1]
+
+    monkeypatch.setattr(public, "_client", record)
+    url = f"{BASE}/public/users/nobody/types/x/book"
+    body = {"start": at(next_monday(), 10), "name": "Cara", "email": "cara@example.com", "time_zone": "UTC"}
+    app.post(url, json=body, headers={**visitor(), "X-Forwarded-For": "198.51.100.7"})
+    assert seen == ["198.51.100.7"]
