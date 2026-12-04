@@ -1,6 +1,6 @@
 # Timekeeper — repository and StudioHub module plan
 
-Version 0.3 · 4 Dec 2026 (renamed Booking → Timekeeper; T0–T2 built)
+Version 0.4 · 4 Dec 2026 (renamed Booking → Timekeeper; T0–T3 built, T4 to do)
 
 BookingStudio 1.0.0 was built on 25 Nov 2026, before the Dec renames, the shared Caddy
 (studio-edge), the `studioapps.*` namespace package, GHCR under `studioappsorg`, and
