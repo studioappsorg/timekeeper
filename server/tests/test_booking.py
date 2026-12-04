@@ -1,5 +1,5 @@
 """
-BookingStudio ·
+Timekeeper ·
 server/tests/test_booking.py
 
 Tests (0.3–0.5): hours, overrides and blocked time; booking types; the public booking pages;
@@ -22,10 +22,10 @@ from zoneinfo import ZoneInfo
 import pytest
 from fastapi.testclient import TestClient
 
-from bookingstudio import bookings
-from bookingstudio.config import Settings
-from bookingstudio.db import connect
-from bookingstudio.errors import ProblemError
+from studioapps.timekeeper import bookings
+from studioapps.timekeeper.config import Settings
+from studioapps.timekeeper.db import connect
+from studioapps.timekeeper.errors import ProblemError
 
 PERTH = ZoneInfo("Australia/Perth")
 

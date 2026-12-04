@@ -1,5 +1,5 @@
 /**
- * BookingStudio ·
+ * Timekeeper ·
  * web/src/pages/Shell.tsx
  *
  * The signed-in layout: the app bar across the top and the current screen below.

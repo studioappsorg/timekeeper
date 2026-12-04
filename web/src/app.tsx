@@ -1,5 +1,5 @@
 /**
- * BookingStudio ·
+ * Timekeeper ·
  * web/src/app.tsx
  *
  * Top level. Public pages (booking pages, manage links, password resets) need no login and

@@ -1,5 +1,5 @@
 /**
- * BookingStudio ·
+ * Timekeeper ·
  * web/src/settings/Messages.tsx
  *
  * The wording of every email, to customers and to the team, with {placeholders} for the

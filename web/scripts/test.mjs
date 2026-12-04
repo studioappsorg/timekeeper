@@ -1,5 +1,5 @@
 /**
- * BookingStudio ·
+ * Timekeeper ·
  * web/scripts/test.mjs
  *
  * Unit tests for the web app's pure modules (time zones, calendars, formats).

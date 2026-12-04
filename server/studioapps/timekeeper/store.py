@@ -1,0 +1,51 @@
+"""
+Timekeeper ·
+server/studioapps/timekeeper/store.py
+
+Account settings (the `settings` table): one JSON value per key.
+
+Copyright (c) 2026 Gavin Melhuish
+MIT License; see LICENSE in the project root.
+SPDX-License-Identifier: MIT
+"""
+
+from __future__ import annotations
+
+import json
+import sqlite3
+from typing import Any
+
+from .db import now
+
+
+def get(conn: sqlite3.Connection, key: str, default: Any = None) -> Any:
+    row = conn.execute("SELECT value FROM settings WHERE key = ?", (key,)).fetchone()
+    return default if row is None else json.loads(row["value"])
+
+
+def put(conn: sqlite3.Connection, key: str, value: Any) -> None:
+    conn.execute(
+        "INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?)"
+        " ON CONFLICT (key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at",
+        (key, json.dumps(value), now()),
+    )
+
+
+def forget(conn: sqlite3.Connection, key: str) -> None:
+    conn.execute("DELETE FROM settings WHERE key = ?", (key,))
+
+
+ORGANISATION_DEFAULTS: dict[str, Any] = {
+    "name": "",
+    "time_zone": "UTC",
+    "accent": "#2f7a68",
+    "logo_url": "",
+    "website": "",
+    "week_starts": 1,  # 1 Monday ... 7 Sunday
+    "time_format": "24h",  # or "12h"
+}
+
+
+def organisation(conn: sqlite3.Connection) -> dict[str, Any]:
+    saved = get(conn, "organisation", {}) or {}
+    return {**ORGANISATION_DEFAULTS, **{k: v for k, v in saved.items() if k in ORGANISATION_DEFAULTS}}

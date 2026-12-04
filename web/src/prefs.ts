@@ -10,10 +10,10 @@ import { useEffect, useState } from 'preact/hooks';
 
 const COOKIE_PREFIX = 'bs_pref_';
 const MAX_AGE = 60 * 60 * 24 * 365;
-const CHANGED = 'bookingstudio:pref-changed';
+const CHANGED = 'timekeeper:pref-changed';
 
 /** Other tabs hear about changes here (cookies have no change event of their own). */
-const channel: BroadcastChannel | null = typeof BroadcastChannel === 'function' ? new BroadcastChannel('bookingstudio-prefs') : null;
+const channel: BroadcastChannel | null = typeof BroadcastChannel === 'function' ? new BroadcastChannel('timekeeper-prefs') : null;
 
 /** Choices made while cookies are blocked, so they still last for the visit. */
 const memory = new Map<string, string>();

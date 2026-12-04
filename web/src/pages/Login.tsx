@@ -1,5 +1,5 @@
 /**
- * BookingStudio ·
+ * Timekeeper ·
  * web/src/pages/Login.tsx
  *
  * Logging in: email and password, then the emailed code when two-factor login is on.
@@ -40,7 +40,7 @@ export function Login({ status, onDone }: { status: AuthStatus; onDone: (session
             <a class="btn btn--primary" href={apiUrl('/auth/studio/start')}>
               Sign in with Studio
             </a>
-            <p class="divider small muted">or with your BookingStudio password</p>
+            <p class="divider small muted">or with your Timekeeper password</p>
           </>
         )}
         {error && <Notice tone="error">{error}</Notice>}
@@ -65,7 +65,7 @@ export function Login({ status, onDone }: { status: AuthStatus; onDone: (session
         ) : (
           <p class="muted small">
             Locked out? Someone with access to the server can run{' '}
-            <code>bookingstudio reset-password --email you@…</code>
+            <code>timekeeper reset-password --email you@…</code>
           </p>
         )}
       </form>

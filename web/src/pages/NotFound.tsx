@@ -1,5 +1,5 @@
 /**
- * BookingStudio ·
+ * Timekeeper ·
  * web/src/pages/NotFound.tsx
  *
  * Copyright (c) 2026 Gavin Melhuish

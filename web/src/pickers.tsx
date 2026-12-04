@@ -1,5 +1,5 @@
 /**
- * BookingStudio ·
+ * Timekeeper ·
  * web/src/pickers.tsx
  *
  * Inputs shared by several screens: time zones, times of day, dates.

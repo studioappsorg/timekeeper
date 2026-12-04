@@ -1,5 +1,5 @@
 /**
- * BookingStudio ·
+ * Timekeeper ·
  * web/src/pages/Welcome.tsx
  *
  * First run, straight after creating the owner's login: your hours, your first booking type,

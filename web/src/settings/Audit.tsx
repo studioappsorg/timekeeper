@@ -1,5 +1,5 @@
 /**
- * BookingStudio ·
+ * Timekeeper ·
  * web/src/settings/Audit.tsx
  *
  * The audit log: who changed what, newest first. Kept for 12 months.
@@ -27,7 +27,7 @@ function who(entry: Entry): string {
   if (entry.actor_name) return entry.actor_name;
   if (entry.actor.startsWith('api:')) return 'An API key';
   if (entry.actor === 'customer') return 'A customer';
-  if (entry.actor === 'system') return 'BookingStudio';
+  if (entry.actor === 'system') return 'Timekeeper';
   return entry.actor === 'anonymous' ? 'Someone' : entry.actor;
 }
 

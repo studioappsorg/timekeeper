@@ -1,4 +1,4 @@
-# BookingStudio ·
+# Timekeeper ·
 # docker-compose.yml
 #
 # Development stack. Owners install with the one-line installer instead.
@@ -16,7 +16,7 @@ services:
     ports:
       - "8080:8080"
     environment:
-      BOOKINGSTUDIO_BASE_URL: http://localhost:8080
+      TIMEKEEPER_BASE_URL: http://localhost:8080
     volumes:
       - data:/data
 

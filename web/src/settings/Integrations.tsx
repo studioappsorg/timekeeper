@@ -1,8 +1,8 @@
 /**
- * BookingStudio ·
+ * Timekeeper ·
  * web/src/settings/Integrations.tsx
  *
- * Connecting other things: Sign in with Studio (StudioHub), MailStudio newsletter sign-ups,
+ * Connecting other things: Sign in with Studio (StudioHub), Campaign newsletter sign-ups,
  * your own Jitsi server, API keys and webhooks.
  *
  * Copyright (c) 2026 Gavin Melhuish
@@ -16,7 +16,7 @@ import { Button, CopyText, describe, Field, formatDate, Loading, Notice, useLoad
 
 interface IntegrationState {
   jitsi: { base_url: string };
-  mailstudio: { connected: boolean; url: string; list_id: string; list_name: string };
+  campaign: { connected: boolean; url: string; list_id: string; list_name: string };
   studio: {
     connected: boolean; from_environment: boolean; issuer: string; client_id: string; hub_url: string;
     owner_group: string; user_group: string; callback_url?: string;
@@ -30,7 +30,7 @@ export function IntegrationsTab() {
       {() => state.state === 'ready' && (
         <>
           <StudioCard s={state.data.studio} reload={reload} />
-          <MailStudioCard m={state.data.mailstudio} reload={reload} />
+          <CampaignCard m={state.data.campaign} reload={reload} />
           <JitsiCard j={state.data.jitsi} />
           <Keys />
           <Webhooks />
@@ -67,7 +67,7 @@ function StudioCard({ s, reload }: { s: IntegrationState['studio']; reload: () =
         <>
           {save.error && <Notice tone="error">{save.error}</Notice>}
           {s.connected && <Notice tone="success">Connected.</Notice>}
-          <p class="small">In StudioHub, add BookingStudio as a client with this callback address: <CopyText text={callback} /></p>
+          <p class="small">In StudioHub, add Timekeeper as a client with this callback address: <CopyText text={callback} /></p>
           <div class="form-grid">
             <Field label="Sign-in address (issuer)" value={issuer} onValue={setIssuer} placeholder="https://id.example.com" required />
             <Field label="StudioHub address" value={hub} onValue={setHub} placeholder="https://hub.example.com" hint="For the Apps link in the top bar." />
@@ -86,32 +86,32 @@ function StudioCard({ s, reload }: { s: IntegrationState['studio']; reload: () =
   );
 }
 
-function MailStudioCard({ m, reload }: { m: IntegrationState['mailstudio']; reload: () => void }) {
+function CampaignCard({ m, reload }: { m: IntegrationState['campaign']; reload: () => void }) {
   const [url, setUrl] = useState(m.url);
   const [key, setKey] = useState('');
   const [list, setList] = useState(m.list_id);
   const save = useSubmit(async () => {
-    await api('/integrations/mailstudio', 'PUT', { url, api_key: key, list_id: list });
+    await api('/integrations/campaign', 'PUT', { url, api_key: key, list_id: list });
     setKey('');
     reload();
   });
   return (
     <form class="card form-card" onSubmit={save.onSubmit}>
-      <h2>MailStudio newsletter</h2>
+      <h2>Campaign newsletter</h2>
       <p class="muted">
-        Booking types can offer "Send me the newsletter" (an unticked box). Customers who tick it are added to this MailStudio
+        Booking types can offer "Send me the newsletter" (an unticked box). Customers who tick it are added to this Campaign
         list, with their booking recorded as how they agreed.
       </p>
       {save.error && <Notice tone="error">{save.error}</Notice>}
       {m.connected && <Notice tone="success">Connected to the list “{m.list_name || m.list_id}”.</Notice>}
       <div class="form-grid">
-        <Field label="MailStudio address" value={url} onValue={setUrl} placeholder="https://mail.example.com" required />
+        <Field label="Campaign address" value={url} onValue={setUrl} placeholder="https://mail.example.com" required />
         <Field label="List ID" value={list} onValue={setList} placeholder="lst_…" required />
-        <Field label="API key" type="password" value={key} onValue={setKey} placeholder={m.connected ? 'Saved; leave blank to keep' : 'ms_…'} hint="Made in MailStudio, with permission to add contacts." />
+        <Field label="API key" type="password" value={key} onValue={setKey} placeholder={m.connected ? 'Saved; leave blank to keep' : 'ms_…'} hint="Made in Campaign, with permission to add contacts." />
       </div>
       <div class="actions">
         <Button type="submit" variant="primary" busy={save.busy}>{m.connected ? 'Save' : 'Connect'}</Button>
-        {m.connected && <Button variant="danger" onClick={() => void api('/integrations/mailstudio', 'DELETE').then(reload)}>Disconnect</Button>}
+        {m.connected && <Button variant="danger" onClick={() => void api('/integrations/campaign', 'DELETE').then(reload)}>Disconnect</Button>}
       </div>
     </form>
   );
@@ -151,7 +151,7 @@ function Keys() {
   return (
     <section class="card form-card">
       <h2>API keys</h2>
-      <p class="muted">For other programs using the BookingStudio API (<a href={`${(window as unknown as { __BASE__?: string }).__BASE__ ?? ''}/api/docs`} target="_blank" rel="noopener">documentation</a>). A key can do anything the owner can, so keep it safe.</p>
+      <p class="muted">For other programs using the Timekeeper API (<a href={`${(window as unknown as { __BASE__?: string }).__BASE__ ?? ''}/api/docs`} target="_blank" rel="noopener">documentation</a>). A key can do anything the owner can, so keep it safe.</p>
       {made && <Notice tone="success">Copy it now; it won't be shown again: <CopyText text={made} /></Notice>}
       <Loading result={keys}>
         {() => keys.state === 'ready' && keys.data.data.length > 0 && (
@@ -198,8 +198,8 @@ function Webhooks() {
     <section class="card form-card">
       <h2>Webhooks</h2>
       <p class="muted">
-        Send a message to another app whenever a booking is made, moved or cancelled: LedgerStudio, FormStudio, a CRM or
-        Zapier. Each message is signed (<code>X-BookingStudio-Signature</code>, HMAC-SHA256 with the secret).
+        Send a message to another app whenever a booking is made, moved or cancelled: Ledger, FormStudio, a CRM or
+        Zapier. Each message is signed (<code>X-Timekeeper-Signature</code>, HMAC-SHA256 with the secret).
       </p>
       {problem && <Notice tone="error">{problem}</Notice>}
       {tested && <Notice tone="success">Sent a test message to {tested}.</Notice>}
@@ -227,7 +227,7 @@ function Webhooks() {
       <form class="inset" onSubmit={add.onSubmit}>
         {add.error && <Notice tone="error">{add.error}</Notice>}
         <div class="form-grid">
-          <Field label="Name" value={name} onValue={setName} placeholder="LedgerStudio" required />
+          <Field label="Name" value={name} onValue={setName} placeholder="Ledger" required />
           <Field label="Address" value={url} onValue={setUrl} placeholder="https://…" required />
         </div>
         <div class="actions"><Button type="submit" busy={add.busy}>Add webhook</Button></div>

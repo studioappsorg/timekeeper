@@ -1,6 +1,6 @@
 # VS Code Setup
 
-Running BookingStudio from source, for development.
+Running Timekeeper from source, for development.
 
 ## You need
 
@@ -10,7 +10,7 @@ Running BookingStudio from source, for development.
 
 ## Run it
 
-Open the folder in VS Code, go to **Run and Debug** and press **▶ BookingStudio** (or F5).
+Open the folder in VS Code, go to **Run and Debug** and press **▶ Timekeeper** (or F5).
 
 The first time, it makes the Python environment in `.venv` and installs the web app's packages
 (a minute or two). After that it starts in seconds. Everything appears in the Debug Console; the
@@ -18,15 +18,15 @@ server builds the web app, rebuilds it whenever you save, and your browser opens
 <http://localhost:8120>. Stop the debug session to stop the server. There's no second terminal.
 
 The first visit shows the setup screen: the login you create there is the owner. Your data is
-in `data/main/booking/booking.db`; delete the `data` folder to start again.
+in `data/main/timekeeper/timekeeper.db`; delete the `data` folder to start again.
 
-Port 8120 lets it run alongside MailStudio (8080), LedgerStudio (8090), AstrologyStudio (8100)
+Port 8120 lets it run alongside Campaign (8080), Ledger (8090), AstrologyStudio (8100)
 and FormStudio (8110).
 
 ### Python breakpoints
 
 Once the first F5 has made `.venv`, use **Server (Python breakpoints)** to stop at breakpoints in
-`server/bookingstudio`.
+`server/studioapps/timekeeper`.
 
 ### Email while developing
 
@@ -39,7 +39,7 @@ Point Settings → Email at a local mail catcher such as Mailpit (`localhost`, p
 the web app's type check and its build. Or by hand:
 
 ```sh
-cd server && ruff check . && ruff format --check . && mypy bookingstudio && pytest -q
+cd server && ruff check . && ruff format --check . && mypy && pytest -q
 cd web && npm run typecheck && npm test && npm run build
 cd server && pytest -m e2e      # browser tests; needs Playwright and Chromium
 ```
@@ -48,9 +48,9 @@ cd server && pytest -m e2e      # browser tests; needs Playwright and Chromium
 
 | Variable | Default | |
 |---|---|---|
-| `BOOKINGSTUDIO_DATA_DIR` | `./data` | Every account's database, the secret key and backups |
-| `BOOKINGSTUDIO_BASE_URL` | `http://localhost:8080` | The public address (links in emails) |
-| `BOOKINGSTUDIO_ACCOUNT` | `main` | A self-hosted install's one account |
-| `BOOKINGSTUDIO_HOSTED` | off | One install for many accounts (see docs/hosting.md) |
-| `BOOKINGSTUDIO_WORKER` | `1` | `0` stops the background worker (emails, reminders, calendars) |
-| `BOOKINGSTUDIO_PORT` | `8120` | F5's port |
+| `TIMEKEEPER_DATA_DIR` | `./data` | Every account's database, the secret key and backups |
+| `TIMEKEEPER_BASE_URL` | `http://localhost:8080` | The public address (links in emails) |
+| `TIMEKEEPER_ACCOUNT` | `main` | A self-hosted install's one account |
+| `TIMEKEEPER_HOSTED` | off | One install for many accounts (see docs/hosting.md) |
+| `TIMEKEEPER_WORKER` | `1` | `0` stops the background worker (emails, reminders, calendars) |
+| `TIMEKEEPER_PORT` | `8120` | F5's port |

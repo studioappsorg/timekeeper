@@ -1,5 +1,5 @@
 """
-BookingStudio ·
+Timekeeper ·
 server/tests/e2e/test_smoke.py
 
 The main paths in a real browser: first-run setup and the welcome steps, then a customer

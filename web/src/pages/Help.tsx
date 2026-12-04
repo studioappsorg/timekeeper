@@ -1,5 +1,5 @@
 /**
- * BookingStudio ·
+ * Timekeeper ·
  * web/src/pages/Help.tsx
  *
  * Short answers to the common questions, one click from anywhere.

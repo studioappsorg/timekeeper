@@ -1,10 +1,10 @@
 {
-  "name": "bookingstudio-web",
-  "version": "1.0.0",
+  "name": "timekeeper-web",
+  "version": "0.11.0",
   "private": true,
   "type": "module",
   "license": "MIT",
-  "description": "BookingStudio web app",
+  "description": "Timekeeper web app",
   "scripts": {
     "dev": "node scripts/build.mjs --watch",
     "build": "node scripts/build.mjs",

@@ -1,12 +1,12 @@
 /**
- * BookingStudio ·
+ * Timekeeper ·
  * web/scripts/build.mjs
  *
- * Builds the web app into dist/, which the BookingStudio server serves.
+ * Builds the web app into dist/, which the Timekeeper server serves.
  *   node scripts/build.mjs           production build (minified)
- *   node scripts/build.mjs --watch   rebuild on change; run `bookingstudio serve` alongside
+ *   node scripts/build.mjs --watch   rebuild on change; run `timekeeper serve` alongside
  *   --with-parent                    (with --watch) stop when the program that started it stops;
- *                                    the server uses this when BOOKINGSTUDIO_WEB_WATCH=1
+ *                                    the server uses this when TIMEKEEPER_WEB_WATCH=1
  *
  * Copyright (c) 2026 Gavin Melhuish
  * MIT License; see LICENSE in the project root.

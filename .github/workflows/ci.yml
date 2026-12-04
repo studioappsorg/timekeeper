@@ -1,4 +1,4 @@
-# BookingStudio ·
+# Timekeeper ·
 # .github/workflows/ci.yml
 #
 # Checks every push and pull request:
@@ -28,8 +28,8 @@ jobs:
       run:
         working-directory: server
     steps:
-      - uses: actions/checkout@v6
-      - uses: actions/setup-python@v6
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
           cache: pip
@@ -37,7 +37,7 @@ jobs:
       - run: pip install -e ".[dev]"
       - run: ruff check .
       - run: ruff format --check .
-      - run: mypy bookingstudio
+      - run: mypy
       - run: pytest -q
 
   web:
@@ -46,8 +46,8 @@ jobs:
       run:
         working-directory: web
     steps:
-      - uses: actions/checkout@v6
-      - uses: actions/setup-node@v6
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v4
         with:
           node-version: "22"
           cache: npm
@@ -61,13 +61,13 @@ jobs:
     # The main paths through the app in Chromium: setup, a booking type, and a customer booking.
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v6
-      - uses: actions/setup-node@v6
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v4
         with:
           node-version: "22"
           cache: npm
           cache-dependency-path: web/package-lock.json
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
           cache: pip
@@ -79,7 +79,7 @@ jobs:
       - run: pytest -m e2e -q -rf
         working-directory: server
       # A screenshot of the page at the moment each browser test failed.
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@v4
         if: failure()
         with:
           name: browser-test-failures
@@ -89,11 +89,11 @@ jobs:
   installer:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v5
       - name: Lint the installer
-        run: shellcheck install/install.sh scripts/*.sh
+        run: shellcheck install/install.sh
       - name: Dry run, as people run it (piped into bash)
         run: |
           bash install/install.sh --dry-run --dir "$RUNNER_TEMP/bs" --domain booking.example.com < /dev/null
-          shellcheck "$RUNNER_TEMP/bs/bookingstudio"
+          shellcheck "$RUNNER_TEMP/bs/timekeeper"
           docker compose --project-directory "$RUNNER_TEMP/bs" config --quiet

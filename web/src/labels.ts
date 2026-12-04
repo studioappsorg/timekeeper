@@ -1,5 +1,5 @@
 /**
- * BookingStudio ·
+ * Timekeeper ·
  * web/src/labels.ts
  *
  * Words for the app's codes, in one place.

@@ -1,10 +1,10 @@
 /*
- * BookingStudio ·
+ * Timekeeper ·
  * web/src/embed.js
  *
- * Shows a BookingStudio booking page inside another website. Paste where it should appear:
+ * Shows a Timekeeper booking page inside another website. Paste where it should appear:
  *
- *   <div data-bookingstudio="https://book.example.com/book/jane"></div>
+ *   <div data-timekeeper="https://book.example.com/book/jane"></div>
  *   <script src="https://book.example.com/embed.js" async></script>
  *
  * The page is shown in a frame that grows to fit it, so there's no scroll bar inside a scroll
@@ -18,8 +18,8 @@
   'use strict';
   var frames = [];
   function mount(box) {
-    if (box.getAttribute('data-bookingstudio-ready')) return;
-    var address = box.getAttribute('data-bookingstudio');
+    if (box.getAttribute('data-timekeeper-ready')) return;
+    var address = box.getAttribute('data-timekeeper');
     if (!address) return;
     var url = new URL(address, location.href);
     url.searchParams.set('embed', '1');
@@ -30,12 +30,12 @@
     frame.style.cssText = 'width:100%;border:0;min-height:560px;display:block;color-scheme:normal';
     frame.setAttribute('allow', 'clipboard-write');
     box.appendChild(frame);
-    box.setAttribute('data-bookingstudio-ready', '1');
+    box.setAttribute('data-timekeeper-ready', '1');
     frames.push({ frame: frame, origin: url.origin });
   }
   window.addEventListener('message', function (event) {
     var data = event.data;
-    if (!data || data.bookingstudio !== 'height') return;
+    if (!data || data.timekeeper !== 'height') return;
     for (var i = 0; i < frames.length; i++) {
       if (frames[i].frame.contentWindow === event.source && frames[i].origin === event.origin) {
         frames[i].frame.style.height = Math.max(400, Math.ceil(data.height) + 4) + 'px';
@@ -43,7 +43,7 @@
     }
   });
   function all() {
-    var boxes = document.querySelectorAll('[data-bookingstudio]');
+    var boxes = document.querySelectorAll('[data-timekeeper]');
     for (var i = 0; i < boxes.length; i++) mount(boxes[i]);
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', all);

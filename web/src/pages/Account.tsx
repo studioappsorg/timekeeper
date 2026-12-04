@@ -1,5 +1,5 @@
 /**
- * BookingStudio ·
+ * Timekeeper ·
  * web/src/pages/Account.tsx
  *
  * My account: name, booking address and time zone; password; two-factor login.

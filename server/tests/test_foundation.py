@@ -1,5 +1,5 @@
 """
-BookingStudio ·
+Timekeeper ·
 server/tests/test_foundation.py
 
 Tests (0.1–0.2): the account's database and its migrations, first-run setup, login and
@@ -17,7 +17,7 @@ import re
 
 from fastapi.testclient import TestClient
 
-from bookingstudio.config import Settings
+from studioapps.timekeeper.config import Settings
 
 from .conftest import PASSWORD, FakeSMTP, body_of, log_in, sign_up
 
@@ -28,7 +28,7 @@ def test_health(client: TestClient) -> None:
 
 def test_the_account_lives_in_its_own_folder(client: TestClient, settings: Settings) -> None:
     assert settings.database_path("main").exists()
-    assert settings.database_path("main") == settings.data_dir / "main" / "booking" / "booking.db"
+    assert settings.database_path("main") == settings.data_dir / "main" / "timekeeper" / "timekeeper.db"
 
 
 def test_setup_once_then_login(client: TestClient) -> None:

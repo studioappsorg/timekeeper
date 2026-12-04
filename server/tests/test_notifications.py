@@ -1,5 +1,5 @@
 """
-BookingStudio ·
+Timekeeper ·
 server/tests/test_notifications.py
 
 Tests (0.6–0.7): emails go out after the booking is saved, not during it; confirmations carry
@@ -17,9 +17,9 @@ from datetime import UTC, datetime, timedelta
 
 from fastapi.testclient import TestClient
 
-from bookingstudio import worker
-from bookingstudio.config import Settings
-from bookingstudio.db import connect
+from studioapps.timekeeper import worker
+from studioapps.timekeeper.config import Settings
+from studioapps.timekeeper.db import connect
 
 from .conftest import FakeSMTP, body_of
 from .test_booking import add_type, at, book, next_monday

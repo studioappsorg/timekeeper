@@ -6,10 +6,10 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 
-/** Where the app lives: "" on its own domain, "/booking" on hosted (index.html says). */
+/** Where the app lives: "" on its own domain, "/timekeeper" on hosted (index.html says). */
 export const BASE: string = ((window as unknown as { __BASE__?: string }).__BASE__ ?? '').replace(/\/$/, '');
 
-/** An app path ("/bookings") as a full address path ("/booking/bookings" on hosted). */
+/** An app path ("/bookings") as a full address path ("/timekeeper/bookings" on hosted). */
 export function href(path: string): string {
   return BASE + path;
 }

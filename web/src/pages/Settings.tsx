@@ -1,5 +1,5 @@
 /**
- * BookingStudio ·
+ * Timekeeper ·
  * web/src/pages/Settings.tsx
  *
  * Settings, one tab per area. Only the owner changes them; everyone else sees the team.

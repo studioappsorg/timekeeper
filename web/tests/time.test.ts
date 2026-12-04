@@ -1,5 +1,5 @@
 /**
- * BookingStudio ·
+ * Timekeeper ·
  * web/tests/time.test.ts
  *
  * Dates, times and zones in the browser: the calendar arithmetic and zone conversions the

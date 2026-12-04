@@ -1,12 +1,12 @@
 """
-BookingStudio ·
+Timekeeper ·
 server/tests/test_engine.py
 
 Tests for the scheduling engine.
 
 The first groups are Cal.diy's own cases (packages/features/schedules/lib/slots.test.ts and
 date-ranges.test.ts), rewritten for Python with the same inputs and expected results, so the
-port behaves the way the original does. The rest cover what BookingStudio adds: buffers, daily
+port behaves the way the original does. The rest cover what Timekeeper adds: buffers, daily
 limits, the booking window, and checking a time again when it's booked.
 
 Portions derived from Cal.diy: Copyright (c) 2020-present Cal.com, Inc. (MIT License).
@@ -21,7 +21,7 @@ from __future__ import annotations
 from datetime import UTC, date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
-from bookingstudio.engine import (
+from studioapps.timekeeper.engine import (
     Busy,
     Limits,
     Range,
@@ -266,7 +266,7 @@ def test_subtract_in_and_out_of_order() -> None:
 
 
 # ---------------------------------------------------------------------------
-# BookingStudio: buffers, limits, the booking window and checking again
+# Timekeeper: buffers, limits, the booking window and checking again
 
 PERTH = "Australia/Perth"
 WEEKDAYS_9_TO_5 = Rules(PERTH, {d: [(9 * 60, 17 * 60)] for d in range(1, 6)})

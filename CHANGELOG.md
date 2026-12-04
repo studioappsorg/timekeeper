@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.11.0 (unreleased)
+
+BookingStudio is now **Timekeeper**, and joins the other Studio apps' layout. Nothing was ever
+released under the old name, so there's nothing to migrate.
+
+- Repository `studioappsorg/timekeeper`, image `ghcr.io/studioappsorg/timekeeper`, install address
+  `https://getstudioapps.com/timekeeper`, command `timekeeper`.
+- Code in the shared `studioapps` namespace: `studioapps.timekeeper`.
+- Settings are `TIMEKEEPER_*`; each account's data is `<data>/<account>/timekeeper/timekeeper.db`;
+  hosted installs live at `/timekeeper`.
+- MailStudio is now Campaign, in the app and its API (`/api/v1/integrations/campaign`).
+- Releases can be started from GitHub (Actions → Release → Run workflow), as for Ledger.
+- Version numbers restart at 0.11.0, like the other apps before their 1.0; the BookingStudio 0.2–1.0 commits are kept.
+
 ## 1.0.0 (2026-11-25)
 
 - Hardening: daylight-saving and time-zone tests through the booking page, hosted-mode tests,

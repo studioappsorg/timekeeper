@@ -1,5 +1,5 @@
 /**
- * BookingStudio ·
+ * Timekeeper ·
  * web/tests/node.d.ts
  *
  * Just enough of Node's test runner and assert for the unit tests (no @types/node needed).

@@ -1,5 +1,5 @@
 /**
- * BookingStudio ·
+ * Timekeeper ·
  * web/src/pages/BookingDetail.tsx
  *
  * One booking: who, when, where, their answers, the team's notes and its history; and moving,

@@ -1,4 +1,4 @@
-# The BookingStudio API
+# The Timekeeper API
 
 Everything the web app does goes through the REST API at `/api/v1`. Interactive documentation is
 at `/api/docs` on your install, and the OpenAPI description at `/api/v1/openapi.json`.
@@ -55,20 +55,20 @@ Add a webhook in **Settings → Integrations**. Each booking change sends a POST
 Events: `booking.created`, `booking.requested`, `booking.approved`, `booking.declined`,
 `booking.rescheduled`, `booking.cancelled`, `booking.no_show` (and `booking.test` from *Test*).
 
-Check each message came from your install: `X-BookingStudio-Signature` is `sha256=` followed by
+Check each message came from your install: `X-Timekeeper-Signature` is `sha256=` followed by
 the HMAC-SHA256 of the raw body, keyed with the webhook's secret.
 
 ```python
 import hashlib, hmac
 expected = "sha256=" + hmac.new(secret.encode(), body, hashlib.sha256).hexdigest()
-assert hmac.compare_digest(expected, request.headers["X-BookingStudio-Signature"])
+assert hmac.compare_digest(expected, request.headers["X-Timekeeper-Signature"])
 ```
 
 Answer with any 2xx status. Anything else (or no answer in 10 seconds) is tried again after 1, 5
 and 15 minutes, then 1, 3, 6 and 12 hours.
 
-### LedgerStudio and FormStudio
+### Ledger and FormStudio
 
-Until LedgerStudio has its create-task endpoint, connect it (or anything else) with a webhook.
+Until Ledger has its create-task endpoint, connect it (or anything else) with a webhook.
 FormStudio forms link to booking pages directly, and a booking type can send customers a form to
 fill in beforehand.

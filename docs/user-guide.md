@@ -1,4 +1,4 @@
-# BookingStudio user guide
+# Timekeeper user guide
 
 ## Getting started
 
@@ -52,7 +52,7 @@ unless you choose *Only by its own link*.
 | Form to fill in beforehand | A FormStudio (or any) form link, in the confirmation |
 | Reminders | Up to two reminder emails |
 | Customers can cancel / reschedule online, up until | Their own changes, through the link in their emails |
-| Offer the newsletter | An unticked "Send me the newsletter" box (MailStudio) |
+| Offer the newsletter | An unticked "Send me the newsletter" box (Campaign) |
 
 Changing a booking type doesn't change bookings already made.
 
@@ -81,7 +81,7 @@ their bookings stay, without their name, email, phone or answers.
 - **Booking page:** your links, and the code to show the booking page in your website.
 - **Email:** your SMTP service (Postmark, SMTP2GO, Mailgun, AuthSMTP or any SMTP server). *Not sent yet* lists anything still being retried.
 - **Messages:** reword any email, or switch it off. `{placeholders}` fill in the booking's details.
-- **Integrations:** Sign in with Studio, MailStudio, your own Jitsi server, API keys and webhooks.
+- **Integrations:** Sign in with Studio, Campaign, your own Jitsi server, API keys and webhooks.
 - **Security:** require two-factor login for everyone.
 - **Backup:** download everything, or bookings and customers as CSV.
 - **Audit log:** who changed what, kept for a year.
@@ -89,7 +89,7 @@ their bookings stay, without their name, email, phone or answers.
 ## Showing the booking page on your website
 
 ```html
-<div data-bookingstudio="https://book.example.com/book/jane"></div>
+<div data-timekeeper="https://book.example.com/book/jane"></div>
 <script src="https://book.example.com/embed.js" async></script>
 ```
 

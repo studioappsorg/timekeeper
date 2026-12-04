@@ -1,5 +1,5 @@
 """
-BookingStudio ·
+Timekeeper ·
 server/tests/e2e/conftest.py
 
 Browser tests: the real web app (web/dist) against this server.
@@ -26,9 +26,9 @@ from typing import Any
 import httpx
 import pytest
 
-from bookingstudio import tenancy
-from bookingstudio.app import create_app
-from bookingstudio.config import Settings
+from studioapps.timekeeper import tenancy
+from studioapps.timekeeper.app import create_app
+from studioapps.timekeeper.config import Settings
 
 playwright_api = pytest.importorskip("playwright.sync_api")
 uvicorn = pytest.importorskip("uvicorn")

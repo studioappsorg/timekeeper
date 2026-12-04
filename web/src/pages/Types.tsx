@@ -1,5 +1,5 @@
 /**
- * BookingStudio ·
+ * Timekeeper ·
  * web/src/pages/Types.tsx
  *
  * Booking types: the list, and the editor for one.
@@ -261,7 +261,7 @@ function TypeForm({ existing }: { existing: BookingType | null }) {
             <Select label="Up until" value={String(fields.change_notice)} onValue={(v) => set({ change_notice: Number(v) })}
                     options={withCurrent(NOTICE_CHOICES, fields.change_notice).map(([m, l]) => [String(m), m ? `${l} before` : 'The start'])} />
           )}
-          <Checkbox label="Offer to join our newsletter (MailStudio)" hint="An unticked box on the booking form. Set up MailStudio in Settings → Integrations." checked={fields.newsletter} onChecked={(newsletter) => set({ newsletter })} />
+          <Checkbox label="Offer to join our newsletter (Campaign)" hint="An unticked box on the booking form. Set up Campaign in Settings → Integrations." checked={fields.newsletter} onChecked={(newsletter) => set({ newsletter })} />
         </section>
 
         <section class="card form-card">

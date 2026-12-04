@@ -1,11 +1,11 @@
 # Notices
 
-BookingStudio is MIT-licensed (see LICENSE). It includes work derived from the projects below,
+Timekeeper is MIT-licensed (see LICENSE). It includes work derived from the projects below,
 under their own licences.
 
 ## Cal.diy
 
-The scheduling engine (`server/bookingstudio/engine.py`) ports the slot and date-range logic of
+The scheduling engine (`server/studioapps/timekeeper/engine.py`) ports the slot and date-range logic of
 Cal.diy's `packages/features/schedules/lib/slots.ts` and `date-ranges.ts` to Python, and
 `server/tests/test_engine.py` rewrites its test cases from `slots.test.ts` and
 `date-ranges.test.ts`. No other Cal.diy code is used.
@@ -37,7 +37,7 @@ SOFTWARE.
 ```
 
 Cal.diy's README recommends it for personal, non-production use. That advice is about Cal.diy as
-a whole; BookingStudio uses only the ported logic above, covered by its own tests.
+a whole; Timekeeper uses only the ported logic above, covered by its own tests.
 
 ## Libraries
 

@@ -1,5 +1,5 @@
 /**
- * BookingStudio ·
+ * Timekeeper ·
  * web/src/settings/Security.tsx
  *
  * Requiring two-factor login for everyone.

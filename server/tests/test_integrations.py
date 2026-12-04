@@ -1,8 +1,8 @@
 """
-BookingStudio ·
+Timekeeper ·
 server/tests/test_integrations.py
 
-Tests (0.9): API keys; signed webhooks; MailStudio newsletter sign-ups (only for customers who
+Tests (0.9): API keys; signed webhooks; Campaign newsletter sign-ups (only for customers who
 ticked the box); and Sign in with Studio, where the groups claim decides access and role.
 
 Copyright (c) 2026 Gavin Melhuish
@@ -22,13 +22,13 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from bookingstudio import studio, worker
-from bookingstudio.config import Settings
+from studioapps.timekeeper import studio, worker
+from studioapps.timekeeper.config import Settings
 
 from .test_booking import add_type, at, book, next_monday
 
 received: list[httpx.Request] = []
-GROUPS: dict[str, list[str]] = {"value": ["bookingstudio-users"]}
+GROUPS: dict[str, list[str]] = {"value": ["timekeeper-users"]}
 
 
 def remote(request: httpx.Request) -> httpx.Response:
@@ -103,7 +103,7 @@ def test_webhooks_are_signed(
 ) -> None:
     hook = client.post(
         "/api/v1/webhooks",
-        json={"name": "LedgerStudio", "url": "https://hooks.example.com/in", "events": ["created", "cancelled"]},
+        json={"name": "Ledger", "url": "https://hooks.example.com/in", "events": ["created", "cancelled"]},
         headers=owner,
     ).json()
     client.post("/api/v1/webhooks", json={"name": "Broken", "url": "https://hooks.example.com/broken"}, headers=owner)
@@ -115,27 +115,27 @@ def test_webhooks_are_signed(
     [delivered] = [r for r in received if str(r.url) == "https://hooks.example.com/in"]
     body = delivered.content
     expected = "sha256=" + hmac.new(hook["secret"].encode(), body, hashlib.sha256).hexdigest()
-    assert delivered.headers["X-BookingStudio-Signature"] == expected
+    assert delivered.headers["X-Timekeeper-Signature"] == expected
     message = json.loads(body)
     assert message["event"] == "booking.created" and message["booking"]["customer"]["email"] == "cara@example.com"
     assert client.post(f"/api/v1/webhooks/{hook['id']}/test", headers=owner).json() == {"sent": True}
 
 
-def test_mailstudio_only_for_those_who_ask(
+def test_campaign_only_for_those_who_ask(
     client: TestClient, owner: dict[str, str], settings: Settings, network: httpx.MockTransport
 ) -> None:
     wrong = client.put(
-        "/api/v1/integrations/mailstudio",
+        "/api/v1/integrations/campaign",
         json={"url": "https://mail.example.com", "api_key": "ms_key", "list_id": "lst_nope"},
         headers=owner,
     )
     assert wrong.status_code == 422 and "no list" in wrong.json()["title"]
     ok = client.put(
-        "/api/v1/integrations/mailstudio",
+        "/api/v1/integrations/campaign",
         json={"url": "https://mail.example.com", "api_key": "ms_key", "list_id": "lst_news"},
         headers=owner,
     ).json()
-    assert ok["mailstudio"]["list_name"] == "Newsletter" and "key" not in ok["mailstudio"]
+    assert ok["campaign"]["list_name"] == "Newsletter" and "key" not in ok["campaign"]
     add_type(client, owner, newsletter=True)
     monday = next_monday()
     book(client, at(monday, 9), email="no@example.com")  # didn't tick the box
@@ -178,7 +178,7 @@ def test_sign_in_with_studio(client: TestClient, owner: dict[str, str]) -> None:
     me = client.get("/api/v1/auth/me").json()["user"]
     assert me["email"] == "nina@example.com" and me["role"] == "user" and me["signs_in_with"] == "studio"
 
-    GROUPS["value"] = ["bookingstudio-owners"]
+    GROUPS["value"] = ["timekeeper-owners"]
     sign_in_with_studio(client)
     assert client.get("/api/v1/auth/me").json()["user"]["role"] == "owner"
 
@@ -186,7 +186,7 @@ def test_sign_in_with_studio(client: TestClient, owner: dict[str, str]) -> None:
     refused = sign_in_with_studio(client)
     assert "studio_error=" in refused.headers["location"]
     assert client.get("/api/v1/auth/me").status_code == 401
-    GROUPS["value"] = ["bookingstudio-users"]
+    GROUPS["value"] = ["timekeeper-users"]
 
 
 def test_studio_state_must_match(client: TestClient, owner: dict[str, str]) -> None:

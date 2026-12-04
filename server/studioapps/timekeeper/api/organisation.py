@@ -1,0 +1,79 @@
+"""
+Timekeeper ·
+server/studioapps/timekeeper/api/organisation.py
+
+/api/v1/organisation and /api/v1/audit:
+
+the account's name, default time zone and booking-page branding; and the audit log.
+
+Copyright (c) 2026 Gavin Melhuish
+MIT License; see LICENSE in the project root.
+SPDX-License-Identifier: MIT
+"""
+
+from __future__ import annotations
+
+import re
+from typing import Annotated, Any, Literal
+
+from fastapi import APIRouter, Query
+from pydantic import Field, field_validator
+
+from .. import audit, store
+from ..db import transaction
+from ..deps import Db, OwnerPrincipal, UserPrincipal
+from ..schemas import Strict
+from .auth import check_zone
+
+router = APIRouter(tags=["Organisation"])
+
+
+class Organisation(Strict):
+    name: Annotated[str, Field(min_length=1, max_length=200)]
+    time_zone: Annotated[str, Field(max_length=64)] = "UTC"
+    accent: Annotated[str, Field(max_length=7)] = "#2f7a68"
+    logo_url: Annotated[str, Field(max_length=500)] = ""
+    website: Annotated[str, Field(max_length=500)] = ""
+    week_starts: Annotated[int, Field(ge=1, le=7)] = 1
+    time_format: Literal["24h", "12h"] = "24h"
+
+    @field_validator("accent")
+    @classmethod
+    def _colour(cls, value: str) -> str:
+        if not re.match(r"^#[0-9a-fA-F]{6}$", value):
+            raise ValueError("Use a colour like #2f7a68")
+        return value.lower()
+
+    @field_validator("logo_url", "website")
+    @classmethod
+    def _url(cls, value: str) -> str:
+        value = value.strip()
+        if value and not value.startswith(("https://", "http://")):
+            raise ValueError("Start the address with https://")
+        return value
+
+
+@router.get("/organisation", summary="The organisation's details")
+def get_organisation(conn: Db, _: UserPrincipal) -> dict[str, Any]:
+    return store.organisation(conn)
+
+
+@router.put("/organisation", summary="Change the organisation's details")
+def put_organisation(body: Organisation, conn: Db, person: OwnerPrincipal) -> dict[str, Any]:
+    check_zone(body.time_zone)
+    with transaction(conn):
+        store.put(conn, "organisation", body.model_dump())
+        audit.record(conn, person.actor, "organisation.changed", None, name=body.name)
+    return store.organisation(conn)
+
+
+@router.get("/audit", summary="The audit log, newest first")
+def get_audit(
+    conn: Db,
+    _: OwnerPrincipal,
+    target: str | None = None,
+    before: int | None = None,
+    limit: Annotated[int, Query(ge=1, le=500)] = 100,
+) -> dict[str, Any]:
+    rows = audit.recent(conn, target=target, before=before, limit=limit)
+    return {"data": rows, "next_before": rows[-1]["id"] if len(rows) == limit else None}
