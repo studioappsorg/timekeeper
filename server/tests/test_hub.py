@@ -340,7 +340,74 @@ def test_api_keys_work_through_the_gateway(app: TestClient) -> None:
 def test_stats(app: TestClient) -> None:
     app.post("/_studio/accounts/acme/provision", json={"account_id": IDS["acme"]}, headers=signed())
     found = app.get("/_studio/accounts/acme/stats", headers=signed()).json()
-    assert found == {"bookings_next_7_days": 0, "waiting_for_approval": 0}
+    assert found == {"stats": {"bookings_today": 0, "bookings_week": 0, "waiting": 0}}
+
+
+def asking(user: str, role: str) -> dict[str, str]:
+    """The hub's signed call for one person, with their hub id and role in Timekeeper."""
+    issued = int(time.time())
+    claims = {"aud": "timekeeper", "sub": "studiohub", "user": user, "role": role, "iat": issued, "exp": issued + 120}
+    parts = [
+        _b64(json.dumps(p, separators=(",", ":")).encode())
+        for p in ({"alg": "EdDSA", "typ": "JWT", "kid": KID}, claims)
+    ]
+    signing_input = ".".join(parts)
+    return {"Authorization": f"Bearer {signing_input}.{_b64(KEY.sign(signing_input.encode()))}"}
+
+
+def test_home_waiting_for_approval_and_activity(app: TestClient, behind: Settings) -> None:
+    """Contract 2 (StudioHub's Home): bookings waiting for approval, an owner's being everyone's
+    and a team member's their own, and each booking change told to the hub from the outbox."""
+    import httpx
+
+    from studioapps.timekeeper import integrations
+    from studioapps.timekeeper.db import connect
+
+    manifest = app.get("/_studio/manifest").json()
+    assert manifest["contract"] == 2 and manifest["attention"] is True
+    assert {e["type"] for e in manifest["events"]} >= {"booking.created", "booking.requested", "booking.cancelled"}
+    assert [s["id"] for s in manifest["stats"]] == ["bookings_today", "bookings_week", "waiting"]
+    app.patch(f"{BASE}/me", json={"time_zone": "Australia/Perth"}, headers=person())
+    app.post(f"{BASE}/types", json={**CONSULT, "requires_approval": True}, headers=person())
+    app.get(f"{BASE}/me", headers=person(account="acme", user="usr_ben", email="ben@example.com", role="user"))
+    body = {
+        "start": at(next_monday(), 10),
+        "name": "Cara Customer",
+        "email": "cara@example.com",
+        "time_zone": "Australia/Perth",
+        "answers": {"topic": "My chart"},
+    }
+    made = app.post(f"{BASE}/public/users/ada-lovelace/types/consultation/book", json=body, headers=visitor())
+    assert made.status_code == 201, made.text
+
+    path = "/_studio/accounts/acme/attention?user="
+    owner = app.get(path + "usr_ada", headers=asking("usr_ada", "owner")).json()["items"]
+    assert owner[0]["key"] == "waiting-for-approval" and owner[0]["count"] == 1
+    assert owner[0]["link"].startswith("/timekeeper/bookings/")
+    assert app.get(path + "usr_ben", headers=asking("usr_ben", "user")).json() == {"items": []}
+    assert app.get(path + "usr_ada", headers=asking("usr_ben", "owner")).status_code == 400
+    assert app.get("/_studio/accounts/acme/stats", headers=signed()).json()["stats"]["waiting"] == 1
+
+    seen: list[dict[str, Any]] = []
+
+    def hub(request: httpx.Request) -> httpx.Response:
+        seen.append({"url": str(request.url), "auth": request.headers["authorization"], **json.loads(request.content)})
+        return httpx.Response(204)
+
+    conn = connect(behind.database_path("acme"))
+    try:
+        item = conn.execute("SELECT * FROM outbox WHERE kind = 'hub'").fetchone()
+        assert item is not None and json.loads(item["payload"]) == {"event": "requested"}
+        assert integrations.tell_hub(conn, behind, "acme", item, "requested", httpx.MockTransport(hub)) is True
+    finally:
+        conn.close()
+    event = seen[0]
+    assert event["url"] == "http://hub:8090/_hub/api/apps/timekeeper/events" and event["auth"] == "Bearer shc_secret"
+    assert (
+        event["type"] == "booking.requested" and event["account"] == "acme" and event["id"] == f"booking-{item['id']}"
+    )
+    assert event["data"]["customer"]["name"] == "Cara Customer" and "10:00 AM" in event["data"]["when"]
+    assert event["link"] == f"/timekeeper/bookings/{event['data']['id']}"
 
 
 def test_a_settled_session_writes_nothing(app: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
