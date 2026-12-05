@@ -26,6 +26,7 @@ import json
 import sqlite3
 from datetime import UTC, datetime
 from typing import Any
+from zoneinfo import ZoneInfo
 
 import httpx
 
@@ -73,8 +74,15 @@ def booking_body(conn: sqlite3.Connection, booking_id: str) -> dict[str, Any] | 
     }
 
 
+HUB_EVENTS = False
+"""Behind StudioHub: booking changes are told to the hub for its activity feed (set at start)."""
+FEED_EVENTS = ("created", "requested", "approved", "rescheduled", "cancelled")
+
+
 def queue_for_booking(conn: sqlite3.Connection, booking: sqlite3.Row, event: str) -> None:
     """Queue webhook deliveries and integration calls for a booking change."""
+    if HUB_EVENTS and event in FEED_EVENTS:
+        outbox.add(conn, "hub", {"event": event}, booking_id=booking["id"])
     for hook in conn.execute("SELECT id, events FROM webhooks WHERE active = 1"):
         wanted = json.loads(hook["events"])
         if not wanted or event in wanted:
@@ -188,4 +196,47 @@ def deliver(conn: sqlite3.Connection, ctx: Any, item: sqlite3.Row, payload: dict
         return True
     if item["kind"] == "campaign":
         return add_subscriber(conn, ctx.settings, item["booking_id"], transport)
+    if item["kind"] == "hub":
+        return tell_hub(conn, ctx.settings, ctx.account, item, payload["event"], transport)
     return False
+
+
+def tell_hub(conn: sqlite3.Connection, settings: Any, account: str, item: sqlite3.Row, event: str,
+             transport: Any) -> bool:  # fmt: skip
+    """A booking change for StudioHub's activity feed (contract 2 events): the same event as the
+    webhooks send, `booking.<event>`. Each outbox item is one event, so its id is the event's:
+    the hub keeps a repeat once."""
+    from .hub import SLUG
+
+    if not (settings.hub and settings.hub_url and settings.app_credential):
+        return False
+    booking = booking_body(conn, item["booking_id"])
+    if booking is None:
+        return False
+    # In the team member's time zone, where their hours are; else the business's.
+    mine = conn.execute("SELECT time_zone FROM users WHERE id = ?", (booking["with"]["id"],)).fetchone()
+    zone = (mine["time_zone"] if mine else "") or store.organisation(conn)["time_zone"] or "UTC"
+    try:
+        when = datetime.fromisoformat(booking["start"].replace("Z", "+00:00")).astimezone(ZoneInfo(zone))
+        booking["when"] = when.strftime("%a %-d %b, %-I:%M %p").replace(" 0", " ")
+    except (ValueError, KeyError):
+        booking["when"] = booking["start"]
+    body = {
+        "id": f"booking-{item['id']}",
+        "type": f"booking.{event}",
+        "account": account,
+        "occurred_at": datetime.now(UTC).isoformat(timespec="seconds").replace("+00:00", "Z"),
+        "data": booking,
+        "link": f"{settings.base_path}/bookings/{booking['id']}",
+    }
+    try:
+        with httpx.Client(timeout=TIMEOUT, transport=transport) as client:
+            response = client.post(
+                f"{settings.hub_url}/_hub/api/apps/{SLUG}/events", json=body,
+                headers={"Authorization": f"Bearer {settings.app_credential}"},
+            )  # fmt: skip
+    except httpx.HTTPError as error:
+        raise ProblemError(502, "hub-unreachable", "StudioHub couldn't be reached", str(error)) from None
+    if response.status_code >= 300:
+        raise ProblemError(502, "hub-refused", f"StudioHub answered {response.status_code}", response.text[:300])
+    return True

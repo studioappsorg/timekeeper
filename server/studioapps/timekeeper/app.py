@@ -139,6 +139,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(v1)
     if settings.hub:
         app.include_router(hub.studio_router(settings, hub.HubKeys(settings.hub_url)))
+        from . import integrations
+
+        integrations.HUB_EVENTS = bool(settings.hub_url and settings.app_credential)
     app.include_router(web.router)  # last: it answers every other GET with the web app
     # Middleware added last runs first: behind StudioHub a request goes GatewayOnly → the
     # visitor's address from X-Forwarded-For (believed from the gateway alone) → BasePath →

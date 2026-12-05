@@ -59,6 +59,7 @@ from . import __version__, audit, people, store, tenancy
 from .config import APP_FOLDER, Settings
 from .db import connect, transaction
 from .errors import MEDIA_TYPE, PROBLEM_BASE, ProblemError
+from .home import STATS as HOME_STATS
 from .twofactor import TRUST_COOKIE
 
 log = logging.getLogger("timekeeper")
@@ -75,7 +76,7 @@ MANIFEST: dict[str, Any] = {
     "slug": SLUG,
     "name": "Timekeeper",
     "version": __version__,
-    "contract": 1,
+    "contract": 2,
     "roles": ROLES,
     "default_role": "user",
     "port": 8080,
@@ -93,6 +94,16 @@ MANIFEST: dict[str, Any] = {
     ],
     # Scripts may call the API with one of the account's API keys.
     "api_paths": ["/api/v1/"],
+    # Contract 2: StudioHub's Home (design §7): figures, things needing attention, activity.
+    "stats": [{**s, "link": f"/{SLUG}{s['link']}"} for s in HOME_STATS],
+    "attention": True,
+    "events": [
+        {"type": "booking.created", "summary": "{customer.name} booked {title} for {when}", "feed": True},
+        {"type": "booking.requested", "summary": "{customer.name} asked to book {title} for {when}", "feed": True},
+        {"type": "booking.approved", "summary": "{title} with {customer.name} on {when} approved", "feed": True},
+        {"type": "booking.rescheduled", "summary": "{title} with {customer.name} moved to {when}", "feed": True},
+        {"type": "booking.cancelled", "summary": "{title} with {customer.name} on {when} cancelled", "feed": True},
+    ],
 }
 
 HUB_ACCOUNT: contextvars.ContextVar[str | None] = contextvars.ContextVar("hub_account", default=None)
@@ -580,19 +591,35 @@ def studio_router(settings: Settings, keys: HubKeys) -> APIRouter:
 
     @router.get("/accounts/{account}/stats", dependencies=signed)
     def stats(account: str) -> dict[str, Any]:
-        """A few numbers for the hub's dashboard."""
+        """Figures for StudioHub's Home."""
+        from . import home
+
         conn = _open(settings, account)
         try:
-            moment = datetime.now(UTC)
-            upcoming = conn.execute(
-                "SELECT COUNT(*) FROM bookings WHERE status IN ('pending', 'confirmed')"
-                " AND start_utc >= ? AND start_utc < ?",
-                (_iso(moment), _iso(moment + timedelta(days=7))),
-            ).fetchone()[0]
-            pending = conn.execute("SELECT COUNT(*) FROM bookings WHERE status = 'pending'").fetchone()[0]
+            return {"stats": home.stats(conn)}
         finally:
             conn.close()
-        return {"bookings_next_7_days": upcoming, "waiting_for_approval": pending}
+
+    @router.get("/accounts/{account}/attention")
+    def attention(
+        account: str,
+        user: str = "",
+        claims: dict[str, Any] = Depends(hub_call),  # noqa: B008  (a closure: Annotated can't name it)
+    ) -> dict[str, Any]:
+        """Bookings waiting for this person's approval. The token says who's asking and their role."""
+        from . import home
+
+        hub_id = str(claims.get("user") or "")
+        if not hub_id or (user and user != hub_id):
+            raise ProblemError(400, "no-user", "Whose attention?", "The token names no person.")
+        conn = _open(settings, account)
+        try:
+            row = conn.execute("SELECT id FROM users WHERE hub_user_id = ? AND active = 1", (hub_id,)).fetchone()
+            role = "owner" if claims.get("role") == "owner" else "user"
+            items = home.attention(conn, row["id"] if row else None, role, settings.base_path)
+        finally:
+            conn.close()
+        return {"items": items}
 
     @router.get("/accounts/{account}/local-users", dependencies=signed)
     def local_users(account: str) -> dict[str, Any]:
