@@ -11,7 +11,7 @@
 
 [project]
 name = "studioapps-timekeeper"
-version = "0.11.0"
+version = "0.11.1"
 description = "Appointment booking, self-hosted. Part of Studio Apps."
 readme = "README.md"
 license = "MIT"
