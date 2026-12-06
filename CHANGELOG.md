@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.14.0 (2026-12-06)
+
+StudioHub automations (F6, contract 2):
+
+- **Actions `booking.create` and `booking.cancel`** for the hub's automations, at
+  `POST /_studio/accounts/{a}/actions/{action}`, signed, through the same code as the team's own
+  booking and cancelling. Each is done once per `Idempotency-Key`, kept with the booking for 7
+  days. For owners' automations only. The history names the automation.
+- **Events carry `caused_by`** when an automation's step made the change, so the hub can stop
+  loops. `booking.created` and `booking.cancelled` have examples in the manifest.
+- **Webhooks send the contract 2 body** (`id`, `type`, `account`, `occurred_at`, `actor`, `data`,
+  `link`), the same event the hub gets. `event`, `sent_at` and `booking` stay until 0.16.
+
 ## 0.11.1 (2026-12-05)
 
 - **No stray scrollbar behind StudioHub.** Screens that fill the window take the StudioHub

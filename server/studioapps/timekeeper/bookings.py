@@ -22,6 +22,7 @@ from __future__ import annotations
 import json
 import secrets
 import sqlite3
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -138,7 +139,14 @@ def _duration(kind: sqlite3.Row, wanted: int | None) -> int:
     raise ProblemError(422, "bad-duration", "That length isn't offered for this booking type", None)
 
 
-def create(conn: sqlite3.Connection, request: NewBooking, moment: datetime | None = None) -> str:
+Also = Callable[[sqlite3.Connection, str], None]
+"""Something to do inside a booking change's own transaction, with the booking's id: StudioHub's
+automations keep their idempotency key with the booking it made (hubactions.py)."""
+
+
+def create(
+    conn: sqlite3.Connection, request: NewBooking, moment: datetime | None = None, *, also: Also | None = None
+) -> str:
     """Book it, or raise ProblemError (409 slot-taken when the time is no longer free)."""
     moment = moment or datetime.now(UTC)
     start = request.start.astimezone(UTC).replace(microsecond=0)
@@ -196,6 +204,8 @@ def create(conn: sqlite3.Connection, request: NewBooking, moment: datetime | Non
                 conn, booking_id, "requested" if pending else "created", by=request.actor,
                 notify_customer=request.notify_customer,
             )  # fmt: skip
+            if also is not None:
+                also(conn, booking_id)
     except sqlite3.IntegrityError as error:
         if "overlaps" in str(error):
             raise slot_taken() from None
@@ -303,6 +313,7 @@ def cancel(
     reason: str = "",
     moment: datetime | None = None,
     notify_customer: bool = True,
+    also: Also | None = None,
 ) -> None:
     moment = moment or datetime.now(UTC)
     with transaction(conn):
@@ -320,6 +331,8 @@ def cancel(
         )
         audit.record(conn, actor, "booking.cancelled", booking_id, reason=reason)
         events.booking_changed(conn, booking_id, "cancelled", by=actor, notify_customer=notify_customer)
+        if also is not None:
+            also(conn, booking_id)
 
 
 def decide(conn: sqlite3.Connection, booking_id: str, approve: bool, *, actor: str, reason: str = "") -> None:

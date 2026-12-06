@@ -56,6 +56,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from starlette.concurrency import run_in_threadpool
 
 from . import __version__, audit, people, store, tenancy
+from .automation import BOOKING_EXAMPLE, MANIFEST_ACTIONS
 from .config import APP_FOLDER, Settings
 from .db import connect, transaction
 from .errors import MEDIA_TYPE, PROBLEM_BASE, ProblemError
@@ -99,12 +100,24 @@ MANIFEST: dict[str, Any] = {
     "attention": True,
     "search": True,
     "events": [
-        {"type": "booking.created", "summary": "{customer.name} booked {title} for {when}", "feed": True},
+        {
+            "type": "booking.created",
+            "summary": "{customer.name} booked {title} for {when}",
+            "feed": True,
+            "example": BOOKING_EXAMPLE,
+        },
         {"type": "booking.requested", "summary": "{customer.name} asked to book {title} for {when}", "feed": True},
         {"type": "booking.approved", "summary": "{title} with {customer.name} on {when} approved", "feed": True},
         {"type": "booking.rescheduled", "summary": "{title} with {customer.name} moved to {when}", "feed": True},
-        {"type": "booking.cancelled", "summary": "{title} with {customer.name} on {when} cancelled", "feed": True},
+        {
+            "type": "booking.cancelled",
+            "summary": "{title} with {customer.name} on {when} cancelled",
+            "feed": True,
+            "example": {**BOOKING_EXAMPLE, "status": "cancelled", "cancel_reason": "Can't make it"},
+        },
     ],
+    # Contract 2: what StudioHub's automations can ask Timekeeper to do (automation.py).
+    "actions": MANIFEST_ACTIONS,
 }
 
 HUB_ACCOUNT: contextvars.ContextVar[str | None] = contextvars.ContextVar("hub_account", default=None)
@@ -646,6 +659,29 @@ def studio_router(settings: Settings, keys: HubKeys) -> APIRouter:
         finally:
             conn.close()
         return {"items": items}
+
+    @router.post("/accounts/{account}/actions/{action}")
+    def do_action(
+        account: str,
+        action: str,
+        body: dict[str, Any],
+        idempotency_key: Annotated[str, Header()] = "",
+        claims: dict[str, Any] = Depends(hub_call),  # noqa: B008  (a closure: Annotated can't name it)
+    ) -> dict[str, Any]:
+        """An automation step (design §6.2): automation.py, once per Idempotency-Key."""
+        from . import hubactions
+        from .automation import ACTIONS
+
+        do = ACTIONS.get(action)
+        if do is None:
+            raise ProblemError(404, "no-action", f"Timekeeper has no action {action!r}")
+        conn = _open(settings, account)
+        reset = HUB_ACCOUNT.set(account)
+        try:
+            return hubactions.perform(conn, idempotency_key, action, body, do, claims)
+        finally:
+            HUB_ACCOUNT.reset(reset)
+            conn.close()
 
     @router.get("/accounts/{account}/local-users", dependencies=signed)
     def local_users(account: str) -> dict[str, Any]:

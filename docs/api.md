@@ -33,12 +33,21 @@ Errors follow RFC 9457 (`application/problem+json`): `type` ends with a short na
 
 ## Webhooks
 
-Add a webhook in **Settings → Integrations**. Each booking change sends a POST with JSON:
+Add a webhook in **Settings → Integrations**. Each booking change sends a POST with JSON. From
+0.14 it's the Studio Apps event (contract 2), the same one StudioHub receives, with the booking
+in `data`; `event`, `sent_at` and `booking` are the body before 0.14, kept until 0.16:
 
 ```json
 {
-  "event": "booking.created",
+  "id": "booking-42",
+  "type": "booking.created",
   "account": "main",
+  "occurred_at": "2026-11-25T11:02:00Z",
+  "actor": {"type": "customer", "email": "cara@example.com", "name": "Cara"},
+  "data": { …the booking, as `booking` below… },
+  "link": "/bookings/bkg_…",
+  "caused_by": "run_…",
+  "event": "booking.created",
   "sent_at": "2026-11-25T11:02:00+00:00",
   "booking": {
     "id": "bkg_…", "status": "confirmed", "title": "Consultation", "type_slug": "consultation",
@@ -66,6 +75,22 @@ assert hmac.compare_digest(expected, request.headers["X-Timekeeper-Signature"])
 
 Answer with any 2xx status. Anything else (or no answer in 10 seconds) is tried again after 1, 5
 and 15 minutes, then 1, 3, 6 and 12 hours.
+
+`id` is the same on every retry of one delivery. `caused_by` is there only when a StudioHub
+automation made the change.
+
+## StudioHub automations
+
+Behind StudioHub the same events go to the hub, and its automations can call two actions:
+
+| Action | Input | Gives back |
+| --- | --- | --- |
+| `booking.create` | `type_id`, `start` (with its zone), `customer {name, email, phone, time_zone}`, `answers`, `duration`, `location`, `notes`, `force`, `notify` | `booking_id`, `status`, `title`, `start`, `end`, `customer_id`, `with` |
+| `booking.cancel` | `booking_id`, `reason`, `notify` | `booking_id`, `status` |
+
+They follow the team's own rules (a time is never booked twice) and are for automations made by
+someone who's an owner in Timekeeper. Each is done once per `Idempotency-Key`, kept with the
+booking for 7 days. A time that's taken, or a booking already cancelled, is `422`.
 
 ### Ledger and FormStudio
 
