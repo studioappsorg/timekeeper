@@ -80,13 +80,17 @@ FEED_EVENTS = ("created", "requested", "approved", "rescheduled", "cancelled")
 
 
 def queue_for_booking(conn: sqlite3.Connection, booking: sqlite3.Row, event: str) -> None:
-    """Queue webhook deliveries and integration calls for a booking change."""
+    """Queue webhook deliveries and integration calls for a booking change. A change an
+    automation made carries its run (`caused_by`), so StudioHub can stop loops."""
+    from .hubactions import caused_by
+
+    cause = {"caused_by": caused_by()} if caused_by() else {}
     if HUB_EVENTS and event in FEED_EVENTS:
-        outbox.add(conn, "hub", {"event": event}, booking_id=booking["id"])
+        outbox.add(conn, "hub", {"event": event, **cause}, booking_id=booking["id"])
     for hook in conn.execute("SELECT id, events FROM webhooks WHERE active = 1"):
         wanted = json.loads(hook["events"])
         if not wanted or event in wanted:
-            outbox.add(conn, "webhook", {"webhook_id": hook["id"], "event": event}, booking_id=booking["id"])
+            outbox.add(conn, "webhook", {"webhook_id": hook["id"], "event": event, **cause}, booking_id=booking["id"])
     if booking["newsletter"] and event in ("created", "approved") and campaign_config(conn):
         outbox.add(conn, "campaign", {}, booking_id=booking["id"])
 
@@ -95,13 +99,36 @@ def sign(secret: str, body: bytes) -> str:
     return "sha256=" + hmac.new(secret.encode(), body, hashlib.sha256).hexdigest()
 
 
+def event_body(
+    event: str, booking: dict[str, Any] | None, account: str | None, *, event_id: str, base_path: str = "",
+    caused_by: str | None = None,
+) -> dict[str, Any]:  # fmt: skip
+    """The contract 2 event (StudioHub design §4.3), the same for the hub and for webhooks."""
+    body: dict[str, Any] = {
+        "id": event_id,
+        "type": f"booking.{event}",
+        "account": account,
+        "occurred_at": datetime.now(UTC).isoformat(timespec="seconds").replace("+00:00", "Z"),
+        "actor": (
+            {"type": "customer", "email": booking["customer"]["email"], "name": booking["customer"]["name"]}
+            if booking else None
+        ),
+        "data": booking,
+        "link": f"{base_path}/bookings/{booking['id']}" if booking else None,
+    }  # fmt: skip
+    if caused_by:
+        body["caused_by"] = caused_by
+    return body
+
+
 def send_webhook(
     conn: sqlite3.Connection, hook: sqlite3.Row, event: str, booking: dict[str, Any] | None, account: str,
-    transport: Any,
+    transport: Any, *, event_id: str = "", caused_by: str | None = None,
 ) -> None:  # fmt: skip
+    """The contract 2 event, plus (until 0.16) the keys webhooks had before 0.14."""
     message = {
+        **event_body(event, booking, account or None, event_id=event_id or f"test-{now()}", caused_by=caused_by),
         "event": f"booking.{event}",
-        "account": account,
         "sent_at": datetime.now(UTC).isoformat(),
         "booking": booking,
     }
@@ -192,17 +219,20 @@ def deliver(conn: sqlite3.Connection, ctx: Any, item: sqlite3.Row, payload: dict
         hook = conn.execute("SELECT * FROM webhooks WHERE id = ? AND active = 1", (payload["webhook_id"],)).fetchone()
         if hook is None:
             return False
-        send_webhook(conn, hook, payload["event"], booking_body(conn, item["booking_id"]), ctx.account, transport)
+        send_webhook(
+            conn, hook, payload["event"], booking_body(conn, item["booking_id"]), ctx.account, transport,
+            event_id=f"booking-{item['id']}", caused_by=payload.get("caused_by"),
+        )  # fmt: skip
         return True
     if item["kind"] == "campaign":
         return add_subscriber(conn, ctx.settings, item["booking_id"], transport)
     if item["kind"] == "hub":
-        return tell_hub(conn, ctx.settings, ctx.account, item, payload["event"], transport)
+        return tell_hub(conn, ctx.settings, ctx.account, item, payload["event"], transport, payload.get("caused_by"))
     return False
 
 
 def tell_hub(conn: sqlite3.Connection, settings: Any, account: str, item: sqlite3.Row, event: str,
-             transport: Any) -> bool:  # fmt: skip
+             transport: Any, caused_by: str | None = None) -> bool:  # fmt: skip
     """A booking change for StudioHub's activity feed (contract 2 events): the same event as the
     webhooks send, `booking.<event>`. Each outbox item is one event, so its id is the event's:
     the hub keeps a repeat once."""
@@ -221,14 +251,10 @@ def tell_hub(conn: sqlite3.Connection, settings: Any, account: str, item: sqlite
         booking["when"] = when.strftime("%a %-d %b, %-I:%M %p").replace(" 0", " ")
     except (ValueError, KeyError):
         booking["when"] = booking["start"]
-    body = {
-        "id": f"booking-{item['id']}",
-        "type": f"booking.{event}",
-        "account": account,
-        "occurred_at": datetime.now(UTC).isoformat(timespec="seconds").replace("+00:00", "Z"),
-        "data": booking,
-        "link": f"{settings.base_path}/bookings/{booking['id']}",
-    }
+    body = event_body(
+        event, booking, account, event_id=f"booking-{item['id']}", base_path=settings.base_path,
+        caused_by=caused_by,
+    )  # fmt: skip
     try:
         with httpx.Client(timeout=TIMEOUT, transport=transport) as client:
             response = client.post(
