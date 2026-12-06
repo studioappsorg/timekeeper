@@ -27,6 +27,8 @@ interface EmailConfig {
   from_address?: string;
   from_name?: string;
   reply_to?: string;
+  /** Behind StudioHub: the hub sends every email, and these settings aren't used. */
+  through_hub?: boolean;
 }
 
 const SECURITY: Array<[Security, string]> = [
@@ -45,7 +47,18 @@ export function EmailTab() {
         The mail server booking confirmations, reminders and login codes are sent through, from one address. Use the SMTP details from your
         email provider or sending service (Postmark, Mailgun, SMTP2GO, AuthSMTP, Amazon SES and the like).
       </p>
-      <Loading result={config}>{() => config.state === 'ready' && <EmailForm config={config.data} reload={reload} />}</Loading>
+      <Loading result={config}>
+        {() =>
+          config.state === 'ready' &&
+          (config.data.through_hub ? (
+            <Notice tone="success">
+              Emails go through StudioHub, with your business's sending setup there (Business → Sending). Nothing to set up here.
+            </Notice>
+          ) : (
+            <EmailForm config={config.data} reload={reload} />
+          ))
+        }
+      </Loading>
     </section>
   );
 }

@@ -77,8 +77,9 @@ class TestMessage(Strict):
 
 
 @router.get("", summary="The SMTP settings (never the password)")
-def get_email(conn: Db, _: OwnerPrincipal) -> dict[str, Any]:
-    return mail.public(conn)
+def get_email(request: Request, conn: Db, _: OwnerPrincipal) -> dict[str, Any]:
+    """Behind StudioHub, `through_hub` is true: the hub sends every email and these aren't used."""
+    return mail.public(conn, request.app.state.settings)
 
 
 @router.put("", summary="Save the SMTP settings")
@@ -87,7 +88,7 @@ def put_email(body: EmailSettings, request: Request, conn: Db, person: OwnerPrin
     with transaction(conn):
         mail.save(conn, request.app.state.settings, values, body.password)
         audit.record(conn, person.actor, "email.saved", None, host=values["host"])
-    return mail.public(conn)
+    return mail.public(conn, request.app.state.settings)
 
 
 @router.delete("", summary="Remove the SMTP settings", status_code=204)

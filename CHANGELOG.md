@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.14.1 (2026-12-06)
+
+- **Behind StudioHub, every email goes through the hub** (StudioHub design §5.3): booking
+  confirmations, changes, reminders (with their calendar file) and test messages are handed to
+  StudioHub, which sends them with the account's sending setup, through Campaign's Notifications
+  when Campaign is there. Timekeeper's own SMTP settings aren't used, and Settings → Email says so.
+  If the hub can't be reached, the email is retried later; it's never sent another way.
+- **Fixed:** behind the hub without Timekeeper's own SMTP set up, booking emails were quietly
+  dropped. They now go through the hub.
+
 ## 0.14.0 (2026-12-06)
 
 StudioHub automations (F6, contract 2):
