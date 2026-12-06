@@ -485,3 +485,42 @@ def test_visitors_are_known_by_their_own_address(app: TestClient, monkeypatch: p
     body = {"start": at(next_monday(), 10), "name": "Cara", "email": "cara@example.com", "time_zone": "UTC"}
     app.post(url, json=body, headers={**visitor(), "X-Forwarded-For": "198.51.100.7"})
     assert seen == ["198.51.100.7"]
+
+
+def test_search_for_the_hubs_search_everywhere(app: TestClient, behind: Settings) -> None:
+    """Contract 2 search (StudioHub design §7.4): bookings, services and customers; an owner finds
+    everyone's, a team member their own, as on the bookings and customers screens."""
+    app.patch(f"{BASE}/me", json={"time_zone": "Australia/Perth"}, headers=person())
+    app.post(f"{BASE}/types", json=CONSULT, headers=person())
+    app.get(f"{BASE}/me", headers=person(account="acme", user="usr_ben", email="ben@example.com", role="user"))
+    body = {
+        "start": at(next_monday(), 10),
+        "name": "Cara Customer",
+        "email": "cara@example.com",
+        "time_zone": "Australia/Perth",
+        "answers": {"topic": "My chart"},
+    }
+    assert (
+        app.post(f"{BASE}/public/users/ada-lovelace/types/consultation/book", json=body, headers=visitor()).status_code
+        == 201
+    )
+
+    path = "/_studio/accounts/acme/search?q="
+    owner = app.get(path + "cara", headers=asking("usr_ada", "owner")).json()["results"]
+    assert [r["type"] for r in owner] == ["booking", "customer"]
+    assert owner[0]["title"] == "Consultation with Cara Customer" and "10:00 AM" in owner[0]["subtitle"]
+    assert owner[0]["link"].startswith("/bookings/") and "confirmed" in owner[0]["subtitle"]
+    assert owner[1] == {
+        "type": "customer",
+        "title": "Cara Customer",
+        "subtitle": "cara@example.com",
+        "link": owner[1]["link"],
+    }
+    services = app.get(path + "consult", headers=asking("usr_ada", "owner")).json()["results"]
+    assert any(r["type"] == "service" and r["link"].startswith("/types/") for r in services)
+    assert app.get(path + "cara", headers=asking("usr_ben", "user")).json() == {"results": []}  # not Ben's
+    assert app.get(path + "cara", headers=asking("usr_nobody", "user")).json() == {"results": []}
+    assert app.get(path + "cara&user=usr_ada", headers=asking("usr_ben", "owner")).status_code == 400
+    listed = app.get(f"{BASE}/customers", params={"q": "cara"}, headers=person()).json()["data"]
+    assert [c["name"] for c in listed] == ["Cara Customer"]  # the screen's own search agrees
+    assert app.get("/_studio/manifest").json()["search"] is True

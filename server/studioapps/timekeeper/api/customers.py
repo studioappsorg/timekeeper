@@ -20,7 +20,7 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Query
 from pydantic import Field
 
-from .. import audit, bookings
+from .. import audit, bookings, search
 from ..db import now, transaction
 from ..deps import Db, OwnerPrincipal, Person, UserPrincipal
 from ..errors import not_found
@@ -71,8 +71,8 @@ def list_customers(
         where.append("c.id IN (SELECT customer_id FROM bookings WHERE user_id = ?)")
         args.append(person.id)
     if q:
-        where.append("(c.name LIKE ? OR c.email LIKE ? OR c.phone LIKE ?)")
-        args.extend([f"%{q.strip()}%"] * 3)
+        where.append(search.CUSTOMER_MATCH)  # as StudioHub's search everywhere matches
+        args.extend(search.pattern(q))
     sql = SUMMARY + (" WHERE " + " AND ".join(where) if where else "")
     sql += " GROUP BY c.id ORDER BY c.name COLLATE NOCASE LIMIT ? OFFSET ?"
     rows = conn.execute(sql, [*args, limit + 1, offset]).fetchall()
