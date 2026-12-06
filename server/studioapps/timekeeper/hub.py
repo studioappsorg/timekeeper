@@ -97,6 +97,7 @@ MANIFEST: dict[str, Any] = {
     # Contract 2: StudioHub's Home (design §7): figures, things needing attention, activity.
     "stats": [{**s, "link": f"/{SLUG}{s['link']}"} for s in HOME_STATS],
     "attention": True,
+    "search": True,
     "events": [
         {"type": "booking.created", "summary": "{customer.name} booked {title} for {when}", "feed": True},
         {"type": "booking.requested", "summary": "{customer.name} asked to book {title} for {when}", "feed": True},
@@ -597,6 +598,31 @@ def studio_router(settings: Settings, keys: HubKeys) -> APIRouter:
         conn = _open(settings, account)
         try:
             return {"stats": home.stats(conn)}
+        finally:
+            conn.close()
+
+    @router.get("/accounts/{account}/search")
+    def search(
+        account: str,
+        q: str = "",
+        user: str = "",
+        limit: int = 8,
+        claims: dict[str, Any] = Depends(hub_call),  # noqa: B008  (a closure: Annotated can't name it)
+    ) -> dict[str, Any]:
+        """StudioHub's search everywhere: an owner finds everyone's, a team member their own."""
+        from . import search as finding
+
+        hub_id = str(claims.get("user") or "")
+        if not hub_id or (user and user != hub_id):
+            raise ProblemError(400, "no-user", "Whose search?", "The token names no person.")
+        conn = _open(settings, account)
+        try:
+            owner = claims.get("role") == "owner"
+            row = conn.execute("SELECT id FROM users WHERE hub_user_id = ? AND active = 1", (hub_id,)).fetchone()
+            if row is None and not owner:
+                return {"results": []}
+            mine = None if owner else row["id"]
+            return {"results": finding.find(conn, q[:100], mine, max(1, min(limit, 20)))}
         finally:
             conn.close()
 

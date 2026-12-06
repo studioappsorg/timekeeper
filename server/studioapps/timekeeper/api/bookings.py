@@ -22,7 +22,7 @@ from zoneinfo import ZoneInfo
 from fastapi import APIRouter, Query
 from pydantic import EmailStr, Field
 
-from .. import audit, availability, bookings, engine
+from .. import audit, availability, bookings, engine, search
 from ..db import now, parse_utc, transaction, utc_text
 from ..deps import Db, Person, UserPrincipal
 from ..errors import ProblemError
@@ -76,8 +76,8 @@ def list_bookings(
         where.append("b.customer_id = ?")
         args.append(customer_id)
     if q:
-        where.append("(c.name LIKE ? OR c.email LIKE ? OR b.title LIKE ?)")
-        args.extend([f"%{q.strip()}%"] * 3)
+        where.append(search.BOOKING_MATCH)  # as StudioHub's search everywhere matches
+        args.extend(search.pattern(q))
     sql = bookings.LIST_SQL + (" WHERE " + " AND ".join(where) if where else "")
     sql += f" ORDER BY b.start_utc {'DESC' if order == 'desc' else 'ASC'} LIMIT ?"
     rows = conn.execute(sql, [*args, limit]).fetchall()
