@@ -283,8 +283,9 @@ def compose(
 
 def send(conn: sqlite3.Connection, ctx: Context, booking_id: str, audience: str, event: str) -> bool:
     """Compose and send now. False when there was nothing to send (or email isn't set up yet:
-    those are let go rather than sent late, once it is)."""
-    if not mail.configured(conn):
+    those are let go rather than sent late, once it is). Behind StudioHub it always goes, through
+    the hub."""
+    if not mail.configured(conn, ctx.settings):
         return False
     message = compose(conn, ctx, booking_id, audience, event)
     if message is None or message["to"].endswith("@invalid"):
@@ -302,6 +303,7 @@ def send(conn: sqlite3.Connection, ctx: Context, booking_id: str, audience: str,
         message["html"],
         reply_to=message["reply_to"],
         attachments=[(n, c, m.split(";")[0]) for n, c, m in attachments],
+        account=ctx.account,
     )
     return True
 

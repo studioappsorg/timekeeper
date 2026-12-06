@@ -7,6 +7,12 @@ Sending email:
 through the install's own SMTP server, set by the owner in Settings → Email. Everything in the
 app that sends email goes through send(), so it all comes from the same server and address.
 
+Behind StudioHub, all of it goes through the hub instead (StudioHub design §5.3): send() hands
+each message to `POST /_hub/api/apps/timekeeper/accounts/{a}/mail`, and the hub sends it with
+the account's sending setup, branded through Campaign's Notifications when Campaign is there.
+Timekeeper's own SMTP settings aren't used. A hub that can't be reached raises, so the outbox
+tries again later; it's never sent another way.
+
 Copyright (c) 2026 Gavin Melhuish
 MIT License; see LICENSE in the project root.
 SPDX-License-Identifier: MIT
@@ -45,11 +51,13 @@ def stored(conn: sqlite3.Connection) -> dict[str, Any] | None:
     return value if isinstance(value, dict) and value.get("host") else None
 
 
-def public(conn: sqlite3.Connection) -> dict[str, Any]:
-    """The settings as the owner sees them: never the password, only whether there is one."""
+def public(conn: sqlite3.Connection, settings: Settings | None = None) -> dict[str, Any]:
+    """The settings as the owner sees them: never the password, only whether there is one.
+    `through_hub` says StudioHub sends the email, and these settings aren't used."""
+    hub = {"through_hub": through_hub(settings)}
     found = stored(conn)
     if found is None:
-        return {"configured": False}
+        return {"configured": False, **hub}
     return {
         "configured": True,
         "host": found["host"],
@@ -61,6 +69,7 @@ def public(conn: sqlite3.Connection) -> dict[str, Any]:
         "from_name": found.get("from_name", ""),
         "reply_to": found.get("reply_to", ""),
         "updated_at": found.get("updated_at"),
+        **hub,
     }
 
 
@@ -82,8 +91,14 @@ def forget(conn: sqlite3.Connection) -> None:
     conn.execute("DELETE FROM settings WHERE key = ?", (SETTING_KEY,))
 
 
-def configured(conn: sqlite3.Connection) -> bool:
-    return stored(conn) is not None
+def through_hub(settings: Settings | None) -> bool:
+    """Behind StudioHub: every email goes through the hub."""
+    return bool(settings is not None and settings.hub and settings.hub_url and settings.app_credential)
+
+
+def configured(conn: sqlite3.Connection, settings: Settings | None = None) -> bool:
+    """Whether email can be sent: always behind StudioHub, else once SMTP is set up."""
+    return through_hub(settings) or stored(conn) is not None
 
 
 def send(
@@ -95,9 +110,15 @@ def send(
     html: str | None = None,
     reply_to: str | None = None,
     attachments: list[tuple[str, bytes, str]] | None = None,
+    *,
+    account: str | None = None,
 ) -> None:
-    """Send one email through the install's SMTP server. `attachments` are (file name, content,
-    MIME type). Raises ProblemError with a plain explanation when it can't be sent."""
+    """Send one email through the install's SMTP server, or behind StudioHub through the hub
+    (`account` names the hub account; the request's by default). `attachments` are (file name,
+    content, MIME type). Raises ProblemError with a plain explanation when it can't be sent."""
+    if through_hub(settings):
+        _to_hub(settings, account, to, subject, text, html, reply_to, attachments or [])
+        return
     config = stored(conn)
     if config is None:
         raise ProblemError(
@@ -130,6 +151,47 @@ def send(
         main, _, sub = mime.partition("/")
         message.add_attachment(content, maintype=main, subtype=sub or "octet-stream", filename=name)
     _deliver(config, password, message)
+
+
+HUB_POST: Any = None
+"""How messages reach the hub: httpx.post, or a stand-in in tests."""
+
+
+def _to_hub(
+    settings: Settings, account: str | None, to: str | list[str], subject: str, text: str, html: str | None,
+    reply_to: str | None, attachments: list[tuple[str, bytes, str]],
+) -> None:  # fmt: skip
+    """One message per recipient, handed to the hub; raises ProblemError when it can't be."""
+    import base64
+    from urllib.parse import quote
+
+    import httpx
+
+    from .hub import HUB_ACCOUNT, SLUG
+
+    name = account or HUB_ACCOUNT.get()
+    if not name:
+        raise ProblemError(503, "no-hub-account", "Couldn't tell which StudioHub account this is for", None)
+    post = HUB_POST or httpx.post
+    files = [{"filename": f, "content_type": m, "content": base64.b64encode(c).decode()} for f, c, m in attachments]
+    url = f"{settings.hub_url}/_hub/api/apps/{SLUG}/accounts/{quote(name)}/mail"
+    for address in [to] if isinstance(to, str) else to:
+        body = {"to": address, "subject": subject, "text": text, "reply_to": reply_to or "", "attachments": files}
+        if html:
+            body["html"] = html
+        try:
+            reply = post(
+                url, json=body, headers={"Authorization": f"Bearer {settings.app_credential}"}, timeout=TIMEOUT
+            )
+        except httpx.HTTPError as error:
+            raise ProblemError(
+                503, "hub-unreachable", "Couldn't reach StudioHub to send the email", str(error)
+            ) from None
+        if reply.status_code >= 300:
+            detail = reply.text[:300]
+            raise ProblemError(
+                502, "hub-refused", f"StudioHub didn't take the email ({reply.status_code})", detail or None
+            )
 
 
 def _deliver(config: dict[str, Any], password: str, message: EmailMessage) -> None:
