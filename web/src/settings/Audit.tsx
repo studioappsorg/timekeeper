@@ -9,9 +9,9 @@
  * SPDX-License-Identifier: MIT
  */
 
-import { useState } from 'preact/hooks';
+import { ServerPages } from '@studioapps/ui';
 import { api } from '../api';
-import { Button, formatDate, Loading, useLoad } from '../ui';
+import { describe, formatDate } from '../ui';
 
 interface Entry {
   id: number;
@@ -32,40 +32,29 @@ function who(entry: Entry): string {
 }
 
 export function AuditTab() {
-  const [before, setBefore] = useState<number | null>(null);
-  const [pages, setPages] = useState<Entry[]>([]);
-  const [result] = useLoad(
-    () => api<{ data: Entry[]; next_before: number | null }>(`/audit${before ? `?before=${before}` : ''}`),
-    [before],
-  );
-  const rows = [...pages, ...(result.state === 'ready' ? result.data.data : [])];
   return (
     <div class="card">
-      <h2 class="card__title">Audit log</h2>
-      <Loading result={result}>
-        {() => (
-          <>
-            <table class="table table--plain table--compact">
-              <thead><tr><th>When</th><th>Who</th><th>What</th><th>Details</th></tr></thead>
-              <tbody>
-                {rows.map((e) => (
+      <ServerPages<Entry> of="audit" row={38} problem={describe} load={(limit, offset) => api(`/audit?limit=${limit}&offset=${offset}`)}
+                          empty={<p class="muted">Nothing yet.</p>}>
+        {(shown) => (
+          <table class="table table--plain table--compact audit">
+            <thead><tr><th>When</th><th>Who</th><th>What</th><th>Details</th></tr></thead>
+            <tbody>
+              {shown.map((e) => {
+                const detail = Object.entries(e.detail).map(([k, v]) => `${k}: ${String(v)}`).join(', ');
+                return (
                   <tr key={e.id}>
                     <td>{formatDate(e.at)}</td>
                     <td>{who(e)}</td>
-                    <td><code>{e.action}</code></td>
-                    <td class="muted small audit__detail">{Object.entries(e.detail).map(([k, v]) => `${k}: ${String(v)}`).join(', ')}</td>
+                    <td>{e.action.replace(/[._]/g, ' ')}</td>
+                    <td class="muted small audit__detail" title={detail}>{detail}</td>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-            {result.state === 'ready' && result.data.next_before && (
-              <div class="more">
-                <Button onClick={() => { setPages(rows); setBefore(result.data.next_before); }}>Show older</Button>
-              </div>
-            )}
-          </>
+                );
+              })}
+            </tbody>
+          </table>
         )}
-      </Loading>
+      </ServerPages>
     </div>
   );
 }

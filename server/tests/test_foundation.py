@@ -178,6 +178,8 @@ def test_owner_can_require_two_factor_only_with_email(client: TestClient, owner:
 def test_audit_log_records_changes(client: TestClient, owner: dict[str, str]) -> None:
     client.put("/api/v1/organisation", json={"name": "Renamed", "time_zone": "Australia/Perth"}, headers=owner)
     actions = [row["action"] for row in client.get("/api/v1/audit").json()["data"]]
+    page = client.get("/api/v1/audit?limit=1&offset=1").json()
+    assert page["total"] == len(actions) and [r["action"] for r in page["data"]] == actions[1:2]
     assert "organisation.changed" in actions and "account.set_up" in actions
 
 

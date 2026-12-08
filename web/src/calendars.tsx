@@ -12,6 +12,7 @@
 
 import { useState } from 'preact/hooks';
 import { api } from './api';
+import { ask, FormBox } from './box';
 import { useSession } from './session';
 import { Button, CopyText, describe, Field, formatDate, Loading, Notice, Select, useLoad, useSubmit } from './ui';
 
@@ -36,13 +37,14 @@ export function CalendarSources({ userId }: { userId: string }) {
   const [problem, setProblem] = useState<string | null>(null);
   const act = (p: Promise<unknown>) => { setProblem(null); p.then(reload).catch((e: unknown) => setProblem(describe(e))); };
   return (
-    <>
       <section class="card form-card">
-        <h2>Calendars that block times</h2>
+        <div class="card__head">
+          <h2>Your other calendars</h2>
+          <Button variant="primary" onClick={() => setAdding(true)}>Connect a calendar</Button>
+        </div>
         <p class="muted">
           Connect your own calendar so customers can't book over your other appointments. Only the times are read, never what
-          they're about. Google and Outlook: use the calendar's <em>secret address in iCal format</em>. Apple iCloud, Fastmail,
-          Nextcloud and others: CalDAV with an app password.
+          they're about.
         </p>
         {problem && <Notice tone="error">{problem}</Notice>}
         <Loading result={sources}>
@@ -65,11 +67,8 @@ export function CalendarSources({ userId }: { userId: string }) {
             </ul>
           )}
         </Loading>
-        {adding ? <AddSource query={query} onDone={() => { setAdding(false); reload(); }} onBack={() => setAdding(false)} />
-          : <div class="actions"><Button onClick={() => setAdding(true)}>Connect a calendar</Button></div>}
+        {adding && <AddSource query={query} onDone={() => { setAdding(false); reload(); }} onBack={() => setAdding(false)} />}
       </section>
-      {mine && <Feed />}
-    </>
   );
 }
 
@@ -84,8 +83,8 @@ function AddSource({ query, onDone, onBack }: { query: string; onDone: () => voi
     onDone();
   });
   return (
-    <form class="inset" onSubmit={onSubmit}>
-      {error && <Notice tone="error">{error}</Notice>}
+    <FormBox title="Connect a calendar" action="Connect" busy={busy} error={error} onSubmit={onSubmit} onClose={onBack}
+             intro="Google and Outlook: use the calendar’s secret address in iCal format. Apple, Fastmail and others: CalDAV, with an app password.">
       <div class="form-grid">
         <Select label="Kind" value={kind} onValue={(v) => setKind(v as 'ics' | 'caldav')}
                 options={[['ics', 'iCal address (Google, Outlook, any .ics link)'], ['caldav', 'CalDAV (iCloud, Fastmail, Nextcloud…)']]} />
@@ -98,18 +97,14 @@ function AddSource({ query, onDone, onBack }: { query: string; onDone: () => voi
           <Field label="Password" type="password" value={password} onValue={setPassword} hint="An app-specific password is best." required />
         </div>
       )}
-      <div class="actions">
-        <Button type="submit" variant="primary" busy={busy}>Connect</Button>
-        <Button onClick={onBack}>Cancel</Button>
-      </div>
-    </form>
+    </FormBox>
   );
 }
 
-function Feed() {
+export function Feed() {
   const [feed, reload] = useLoad(() => api<{ url: string }>('/calendars/feed'));
-  const reset = () => {
-    if (!confirm('Make a new address? Calendars subscribed to the old one stop updating.')) return;
+  const reset = async () => {
+    if (!(await ask('Make a new address?', 'Make a new one', 'Calendars using the old one stop updating.'))) return;
     void api('/calendars/feed/reset', 'POST').then(reload);
   };
   return (
@@ -121,7 +116,7 @@ function Feed() {
         see your bookings, including customers' names.
       </p>
       <Loading result={feed}>{() => feed.state === 'ready' && <CopyText text={feed.data.url} />}</Loading>
-      <div class="actions"><Button onClick={reset}>Make a new address</Button></div>
+      <div class="actions"><Button onClick={() => void reset()}>Make a new address</Button></div>
     </section>
   );
 }

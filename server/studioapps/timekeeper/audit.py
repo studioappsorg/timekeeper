@@ -30,7 +30,7 @@ def record(conn: sqlite3.Connection, actor: str, action: str, target: str | None
 
 
 def recent(
-    conn: sqlite3.Connection, *, target: str | None = None, limit: int = 100, before: int | None = None
+    conn: sqlite3.Connection, *, target: str | None = None, limit: int = 100, before: int | None = None, offset: int = 0
 ) -> list[dict[str, Any]]:
     sql = "SELECT a.*, u.name AS actor_name FROM audit_log a LEFT JOIN users u ON u.id = a.actor WHERE 1=1"
     args: list[Any] = []
@@ -40,8 +40,8 @@ def recent(
     if before:
         sql += " AND a.id < ?"
         args.append(before)
-    sql += " ORDER BY a.id DESC LIMIT ?"
-    args.append(limit)
+    sql += " ORDER BY a.id DESC LIMIT ? OFFSET ?"
+    args += [limit, offset]
     return [
         {
             "id": r["id"],
@@ -54,6 +54,15 @@ def recent(
         }
         for r in conn.execute(sql, args)
     ]
+
+
+def count(conn: sqlite3.Connection, target: str | None = None) -> int:
+    sql, args = (
+        ("SELECT COUNT(*) FROM audit_log WHERE target = ?", (target,))
+        if target
+        else ("SELECT COUNT(*) FROM audit_log", ())
+    )
+    return int(conn.execute(sql, args).fetchone()[0])
 
 
 def trim(conn: sqlite3.Connection) -> int:

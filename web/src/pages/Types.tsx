@@ -9,7 +9,8 @@
  * SPDX-License-Identifier: MIT
  */
 
-import { useState } from 'preact/hooks';
+import { Modal, Pages, Steps } from '@studioapps/ui';
+import { useRef, useState } from 'preact/hooks';
 import {
   api,
   type Availability,
@@ -22,11 +23,13 @@ import {
 } from '../api';
 import { LOCATION, notice, NOTICE_CHOICES, QUESTION } from '../labels';
 import { href, Link, navigate } from '../router';
+import { ask } from '../box';
+import { sidesChanged } from '../sides';
 import { useIsOwner, useSession } from '../session';
 import { duration } from '../time';
-import { Button, Checkbox, CopyText, describe, EmptyState, Field, Loading, Notice, PageHeader, Select, TextArea, useLoad, useSubmit } from '../ui';
+import { Button, Checkbox, CopyText, describe, EmptyState, Field, Loading, Notice, PageHeader, Select, TextArea, useLoad } from '../ui';
 
-export function Types() {
+export function Types({ open }: { open?: string }) {
   const { session } = useSession();
   const owner = useIsOwner();
   const [everyone, setEveryone] = useState(false);
@@ -55,15 +58,15 @@ export function Types() {
         }
       />
       {problem && <Notice tone="error">{problem}</Notice>}
+      {open && <TypeEditor key={open} id={open === 'new' ? undefined : open} onClose={() => navigate('/types')} onSaved={() => { reload(); sidesChanged(); navigate('/types'); }} />}
       <Loading result={types}>
         {() => types.state === 'ready' && (types.data.data.length === 0 ? (
           <EmptyState title="No booking types yet">
             <p>Make one to get a link customers can book with.</p>
-            <p><Link href="/types/new" class="btn btn--primary">New booking type</Link></p>
           </EmptyState>
         ) : (
-          <div class="type-list">
-            {types.data.data.map((t) => {
+          <Pages items={types.data.data} row={110} head={0}>{(shown) => <div class="type-list">
+            {shown.map((t) => {
               const slug = t.user_slug ?? session.user.slug;
               const link = `${location.origin}${href(`/book/${slug}/${t.slug}`)}`;
               return (
@@ -79,14 +82,15 @@ export function Types() {
                     {t.active ? <CopyText text={link} /> : <span class="badge">Switched off</span>}
                   </div>
                   <div class="row-actions">
+                    <Link class="btn" href={`/types/${t.id}`}>Change</Link>
                     <a class="btn" href={href(`/book/${slug}/${t.slug}`)} target="_blank" rel="noopener">View</a>
                     <Button onClick={() => save(t, { active: !t.active })}>{t.active ? 'Switch off' : 'Switch on'}</Button>
-                    <Button onClick={() => act(api<BookingType>(`/types/${t.id}/duplicate`, 'POST'))}>Copy</Button>
+                    <Button onClick={() => act(api<BookingType>(`/types/${t.id}/duplicate`, 'POST'))}>Make a copy</Button>
                   </div>
                 </article>
               );
             })}
-          </div>
+          </div>}</Pages>
         ))}
       </Loading>
     </>
@@ -104,18 +108,21 @@ const DEFAULTS: BookingTypeFields = {
 const COLOURS = ['#2f7a68', '#3b7dd8', '#7b5cc4', '#c4507a', '#d17a2f', '#8a8f2f', '#4a5568'];
 const LENGTHS = [15, 20, 30, 45, 60, 75, 90, 120, 180];
 
-export function TypeEditor({ id }: { id?: string }) {
+const STEPS = ['What', 'Where', 'When', 'Questions', 'Emails', 'Rules'];
+
+/** Adding or changing one, in a box, a step at a time. */
+function TypeEditor({ id, onClose, onSaved }: { id?: string; onClose: () => void; onSaved: () => void }) {
   const [loaded] = useLoad(() => (id ? api<BookingType>(`/types/${id}`) : Promise.resolve(null)), [id]);
-  return (
-    <Loading result={loaded}>
-      {() => loaded.state === 'ready' && <TypeForm existing={loaded.data} />}
-    </Loading>
-  );
+  return loaded.state === 'ready'
+    ? <TypeForm existing={loaded.data} onClose={onClose} onSaved={onSaved} />
+    : loaded.state === 'error' ? <Notice tone="error">{loaded.error}</Notice> : null;
 }
 
-function TypeForm({ existing }: { existing: BookingType | null }) {
+function TypeForm({ existing, onClose, onSaved }: { existing: BookingType | null; onClose: () => void; onSaved: () => void }) {
   const { session } = useSession();
   const owner = useIsOwner();
+  const [step, setStep] = useState(0);
+  const [reached, setReached] = useState(existing ? STEPS.length - 1 : 0);
   const [fields, setFields] = useState<BookingTypeFields>(() => {
     if (!existing) return { ...DEFAULTS };
     const { id: _i, user_id: _u, position: _p, created_at: _c, updated_at: _up, ...rest } = existing;
@@ -126,39 +133,65 @@ function TypeForm({ existing }: { existing: BookingType | null }) {
   const query = forUser === session.user.id ? '' : `?user_id=${forUser}`;
   const [schedules] = useLoad(() => api<Availability>(`/availability${query}`), [query]);
   const set = (patch: Partial<BookingTypeFields>) => setFields({ ...fields, ...patch });
-  const { busy, error, onSubmit } = useSubmit(async () => {
-    const saved = existing
-      ? await api<BookingType>(`/types/${existing.id}`, 'PUT', fields)
-      : await api<BookingType>(`/types${query}`, 'POST', fields);
-    navigate(`/types/${saved.id}?saved=1`, { replace: !existing });
-    if (existing) setFields({ ...fields, slug: saved.slug });
-  });
-  const remove = () => {
-    if (!existing || !confirm(`Remove “${existing.name}”? Bookings already made with it stay.`)) return;
-    api(`/types/${existing.id}`, 'DELETE').then(() => navigate('/types')).catch((e: unknown) => alert(describe(e)));
+  const last = step === STEPS.length - 1;
+  const go = (n: number) => {
+    setStep(n);
+    setReached((r) => Math.max(r, n));
   };
-  const justSaved = new URLSearchParams(location.search).get('saved') === '1';
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const body = useRef<HTMLFormElement>(null);
+  const save = async () => {
+    setError(null);
+    const blank = fields.questions.some((q) => !q.label.trim());
+    if (blank) {
+      go(3);
+      setError('One of your questions has no words. Fill it in, or remove it.');
+      return;
+    }
+    if (needsPlace(fields)) {
+      go(1);
+      setError('Say where, so customers know.');
+      return;
+    }
+    setBusy(true);
+    try {
+      if (existing) await api<BookingType>(`/types/${existing.id}`, 'PUT', fields);
+      else await api<BookingType>(`/types${query}`, 'POST', fields);
+      onSaved();
+    } catch (e) {
+      setError(describe(e));
+      setBusy(false);
+    }
+  };
+  const remove = async () => {
+    if (!existing || !(await ask(`Remove “${existing.name}”?`, 'Remove it', 'Bookings already made with it stay.'))) return;
+    api(`/types/${existing.id}`, 'DELETE').then(onSaved).catch((e: unknown) => setError(describe(e)));
+  };
   const people = team.state === 'ready' ? team.data.data.filter((m) => m.active) : [];
+  // A step's boxes are checked before leaving it, so a missing name is asked for where it goes.
+  const onStep = (n: number) => { if (n < step || body.current?.reportValidity()) go(n); };
 
   return (
-    <form onSubmit={onSubmit}>
-      <PageHeader
-        title={existing ? existing.name : 'New booking type'}
-        actions={<Link href="/types" class="btn">Back to booking types</Link>}
-      />
-      {error && <Notice tone="error">{error}</Notice>}
-      {justSaved && !error && <Notice tone="success">Saved.</Notice>}
-      <div class="settings">
-        <section class="card form-card">
-          <h2>What it is</h2>
+    <Modal title={existing ? existing.name : 'New booking type'} intro={existing ? undefined : 'Something people can book. Only the first step needs filling in.'} onClose={onClose}>
+      <form class="ui-modal__form" ref={body} onSubmit={(e) => {
+        e.preventDefault();
+        if (existing || last) void save();
+        else go(step + 1);
+      }}>
+        <Steps label="Booking type" steps={STEPS} at={step} reached={reached} onStep={onStep} />
+        <div class="ui-modal__body">
+          <div class="form">
+            {error && <Notice tone="error">{error}</Notice>}
+            {step === 0 && <>
           {people.length > 1 && (
             <Select label="Who it's with" value={forUser} onValue={setForUser} options={people.map((m) => [m.id, m.name])} />
           )}
           <div class="form-grid">
             <Field label="Name" value={fields.name} onValue={(name) => set({ name })} required placeholder="Initial consultation" />
-            <Field label="Address on your booking page" value={fields.slug} onValue={(slug) => set({ slug })} placeholder="Made from the name" />
+            <Field label="Its web address" value={fields.slug} onValue={(slug) => set({ slug })} placeholder="Made from the name" />
           </div>
-          <TextArea label="Description" value={fields.description} onValue={(description) => set({ description })} hint="Shown to customers before they book." />
+          <TextArea label="Description" value={fields.description} rows={2} onValue={(description) => set({ description })} hint="Shown to customers before they book." />
           <div class="field">
             <span>Colour</span>
             <div class="swatches">
@@ -185,10 +218,8 @@ function TypeForm({ existing }: { existing: BookingType | null }) {
               </div>
             </div>
           </div>
-        </section>
-
-        <section class="card form-card">
-          <h2>Where</h2>
+            </>}
+            {step === 1 && <>
           <Select label="How you'll meet" value={fields.location_kind} onValue={(v) => set({ location_kind: v as LocationKind })}
                   options={Object.entries(LOCATION) as Array<[string, string]>} />
           {fields.location_kind === 'in_person' && (
@@ -213,10 +244,8 @@ function TypeForm({ existing }: { existing: BookingType | null }) {
           {fields.location_kind === 'ask' && (
             <p class="hint">Customers type where they'd like to meet, or the number to call them on.</p>
           )}
-        </section>
-
-        <section class="card form-card">
-          <h2>When</h2>
+            </>}
+            {step === 2 && <>
           <Loading result={schedules}>
             {() => schedules.state === 'ready' && schedules.data.schedules.length > 1 ? (
               <Select label="Hours" value={fields.schedule_id ?? ''} onValue={(v) => set({ schedule_id: v || null })}
@@ -240,42 +269,51 @@ function TypeForm({ existing }: { existing: BookingType | null }) {
                     options={[['', `${duration(fields.duration)} (its length)`], ...[15, 30, 60].filter((m) => m !== fields.duration).map((m): [string, string] => [String(m), duration(m)])]} />
             <Field label="Most a day" type="number" value={fields.daily_cap ? String(fields.daily_cap) : ''} onValue={(v) => set({ daily_cap: v ? Number(v) : null })} placeholder="No limit" />
           </div>
-        </section>
-
-        <QuestionsEditor questions={fields.questions} onChange={(questions) => set({ questions })} />
-
-        <section class="card form-card">
-          <h2>After booking</h2>
-          <Checkbox label="I approve each booking first" hint="Customers get a 'request received' email; it's confirmed once you approve it." checked={fields.requires_approval} onChecked={(requires_approval) => set({ requires_approval })} />
-          <TextArea label="Instructions" value={fields.instructions} onValue={(instructions) => set({ instructions })} hint="Shown after booking and in the confirmation email: parking, what to bring." />
-          <Field label="Form to fill in beforehand" type="url" value={fields.form_link} onValue={(form_link) => set({ form_link })} placeholder="https://…" hint="A FormStudio (or any) form link, included in the confirmation." />
+            </>}
+            {step === 3 && <QuestionsEditor questions={fields.questions} onChange={(questions) => set({ questions })} />}
+            {step === 4 && <>
+          <TextArea label="Instructions" value={fields.instructions} rows={3} onValue={(instructions) => set({ instructions })} hint="Shown after booking and in the confirmation email: parking, what to bring." />
+          <Field label="Form to fill in beforehand" type="url" value={fields.form_link} onValue={(form_link) => set({ form_link })} placeholder="https://…" hint="A link to a form, included in the confirmation." />
           <div class="form-grid">
             <Select label="Reminder email" value={String(fields.reminders[0] ?? 0)} onValue={(v) => set({ reminders: v === '0' ? [] : [Number(v), ...fields.reminders.slice(1)] })}
                     options={[['0', 'None'], ['60', '1 hour before'], ['120', '2 hours before'], ['1440', '1 day before'], ['2880', '2 days before'], ['10080', '1 week before']]} />
             <Select label="Second reminder" value={String(fields.reminders[1] ?? 0)} onValue={(v) => set({ reminders: [fields.reminders[0] ?? 1440, ...(v === '0' ? [] : [Number(v)])] })}
                     options={[['0', 'None'], ['60', '1 hour before'], ['120', '2 hours before'], ['1440', '1 day before']]} />
           </div>
+          <Checkbox label="Offer to join our newsletter (Campaign)" hint="An unticked box on the booking form. Set up Campaign in Settings, Connections." checked={fields.newsletter} onChecked={(newsletter) => set({ newsletter })} />
+            </>}
+            {step === 5 && <>
+          <Checkbox label="I approve each booking first" hint="Customers get a 'request received' email; it's confirmed once you approve it." checked={fields.requires_approval} onChecked={(requires_approval) => set({ requires_approval })} />
           <Checkbox label="Customers can cancel online" checked={fields.allow_cancel} onChecked={(allow_cancel) => set({ allow_cancel })} />
           <Checkbox label="Customers can reschedule online" checked={fields.allow_reschedule} onChecked={(allow_reschedule) => set({ allow_reschedule })} />
           {(fields.allow_cancel || fields.allow_reschedule) && (
             <Select label="Up until" value={String(fields.change_notice)} onValue={(v) => set({ change_notice: Number(v) })}
                     options={withCurrent(NOTICE_CHOICES, fields.change_notice).map(([m, l]) => [String(m), m ? `${l} before` : 'The start'])} />
           )}
-          <Checkbox label="Offer to join our newsletter (Campaign)" hint="An unticked box on the booking form. Set up Campaign in Settings → Integrations." checked={fields.newsletter} onChecked={(newsletter) => set({ newsletter })} />
-        </section>
-
-        <section class="card form-card">
-          <h2>Who sees it</h2>
           <Checkbox label="Bookable" hint="Switch off to stop new bookings; existing ones stay." checked={fields.active} onChecked={(active) => set({ active })} />
           <Checkbox label="Only by its own link" hint="Not listed on your booking page." checked={fields.hidden} onChecked={(hidden) => set({ hidden })} />
-        </section>
-      </div>
-      <div class="sticky-actions">
-        <Button type="submit" variant="primary" busy={busy}>{existing ? 'Save' : 'Create booking type'}</Button>
-        {existing && <Button variant="danger" onClick={remove}>Remove</Button>}
-      </div>
-    </form>
+            {existing && <div class="actions"><Button variant="danger" onClick={() => void remove()}>Remove this booking type</Button></div>}
+            </>}
+          </div>
+        </div>
+        <div class="ui-modal__foot">
+          <span class="row-actions">
+            <Button type="submit" variant="primary" busy={busy}>{existing ? 'Save' : last ? 'Make it' : 'Next'}</Button>
+            {!existing && !last && step >= 1 && <Button busy={busy} onClick={() => { if (body.current?.reportValidity()) void save(); }}>That’s all, make it</Button>}
+          </span>
+          <span class="row-actions">
+            {step > 0 && <Button onClick={() => go(step - 1)}>Back</Button>}
+            {existing && !last && <Button onClick={() => onStep(step + 1)}>Next</Button>}
+            <Button onClick={onClose}>Cancel</Button>
+          </span>
+        </div>
+      </form>
+    </Modal>
   );
+}
+
+function needsPlace(f: BookingTypeFields): boolean {
+  return !f.location_value.trim() && (f.location_kind === 'in_person' || f.location_kind === 'url' || (f.location_kind === 'phone' && f.phone_direction === 'they_call'));
 }
 
 function withCurrent(choices: Array<[number, string]>, current: number): Array<[number, string]> {
@@ -302,11 +340,13 @@ const PRESETS: Array<{ label: string; questions: Question[] }> = [
 ];
 
 function QuestionsEditor({ questions, onChange }: { questions: Question[]; onChange: (q: Question[]) => void }) {
+  const [open, setOpen] = useState<string | null>(null);
   const update = (index: number, patch: Partial<Question>) => onChange(questions.map((q, i) => (i === index ? { ...q, ...patch } : q)));
-  const fresh = (): Question => {
+  const add = () => {
     let n = questions.length + 1;
     while (questions.some((q) => q.id === `q${n}`)) n++;
-    return { id: `q${n}`, label: '', kind: 'text', required: false, options: [], help: '' };
+    onChange([...questions, { id: `q${n}`, label: '', kind: 'text', required: false, options: [], help: '' }]);
+    setOpen(`q${n}`);
   };
   const move = (index: number, by: number) => {
     const next = [...questions];
@@ -315,13 +355,12 @@ function QuestionsEditor({ questions, onChange }: { questions: Question[]; onCha
     onChange(next);
   };
   return (
-    <section class="card form-card">
-      <h2>Booking form</h2>
+    <>
       <p class="muted">Name and email are always asked. Add anything else you need to know.</p>
-      {questions.map((q, i) => (
+      {questions.map((q, i) => (q.id === open ? (
         <div class="question" key={q.id}>
           <div class="form-grid">
-            <Field label="Question" value={q.label} onValue={(label) => update(i, { label })} required />
+            <Field label="Question" value={q.label} onValue={(label) => update(i, { label })} />
             <Select label="Answer" value={q.kind} onValue={(v) => update(i, { kind: v as QuestionKind })} options={Object.entries(QUESTION) as Array<[string, string]>} />
           </div>
           {q.kind === 'choice' && (
@@ -331,23 +370,31 @@ function QuestionsEditor({ questions, onChange }: { questions: Question[]; onCha
                         onChange={(e) => update(i, { options: e.currentTarget.value.split('\n').map((o) => o.trim()).filter(Boolean) })} />
             </label>
           )}
-          <Field label="Help text" value={q.help} onValue={(help) => update(i, { help })} placeholder="Optional" />
+          <Field label="Help under it" value={q.help} onValue={(help) => update(i, { help })} />
           <div class="row-actions question__actions">
-            <Checkbox label="Required" checked={q.required} onChecked={(required) => update(i, { required })} />
-            {i > 0 && <Button onClick={() => move(i, -1)}>Up</Button>}
-            {i < questions.length - 1 && <Button onClick={() => move(i, 1)}>Down</Button>}
-            <Button variant="danger" onClick={() => onChange(questions.filter((_, j) => j !== i))}>Remove</Button>
+            <Checkbox label="They must answer this" checked={q.required} onChecked={(required) => update(i, { required })} />
+            <Button onClick={() => setOpen(null)}>Done</Button>
           </div>
         </div>
-      ))}
-      <div class="row-actions">
-        <Button onClick={() => onChange([...questions, fresh()])}>Add a question</Button>
+      ) : (
+        <div class="question question--shut" key={q.id}>
+          <span><strong>{q.label || 'No words yet'}</strong> <span class="muted small">{QUESTION[q.kind]}{q.required ? ', must answer' : ''}</span></span>
+          <span class="row-actions">
+            <Button onClick={() => setOpen(q.id)}>Change</Button>
+            <Button disabled={i === 0} onClick={() => move(i, -1)}>↑</Button>
+            <Button disabled={i === questions.length - 1} onClick={() => move(i, 1)}>↓</Button>
+            <Button variant="danger" onClick={() => onChange(questions.filter((_, j) => j !== i))}>Remove</Button>
+          </span>
+        </div>
+      )))}
+      <div class="row-actions row-actions--left">
+        <Button onClick={add}>Add a question</Button>
         {PRESETS.map((p) => (
           <Button key={p.label} onClick={() => onChange([...questions, ...p.questions.filter((n) => !questions.some((q) => q.id === n.id))])}>
             + {p.label}
           </Button>
         ))}
       </div>
-    </section>
+    </>
   );
 }

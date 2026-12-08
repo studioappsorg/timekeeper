@@ -73,10 +73,12 @@ def list_customers(
     if q:
         where.append(search.CUSTOMER_MATCH)  # as StudioHub's search everywhere matches
         args.extend(search.pattern(q))
-    sql = SUMMARY + (" WHERE " + " AND ".join(where) if where else "")
+    matching = " WHERE " + " AND ".join(where) if where else ""
+    total = conn.execute("SELECT COUNT(*) FROM customers c" + matching, args).fetchone()[0]
+    sql = SUMMARY + matching
     sql += " GROUP BY c.id ORDER BY c.name COLLATE NOCASE LIMIT ? OFFSET ?"
     rows = conn.execute(sql, [*args, limit + 1, offset]).fetchall()
-    return {"data": [_row(r) for r in rows[:limit]], "more": len(rows) > limit}
+    return {"data": [_row(r) for r in rows[:limit]], "more": len(rows) > limit, "total": total}
 
 
 @router.get("/{customer_id}", summary="A customer and their bookings")

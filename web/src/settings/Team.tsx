@@ -10,8 +10,10 @@
  * SPDX-License-Identifier: MIT
  */
 
+import { Pages } from '@studioapps/ui';
 import { useState } from 'preact/hooks';
 import { api, type TeamMember } from '../api';
+import { ask, FormBox } from '../box';
 import { ZonePicker } from '../pickers';
 import { HUB } from '../router';
 import { useIsOwner, useSession } from '../session';
@@ -23,34 +25,35 @@ export function TeamTab() {
   const { session } = useSession();
   const [team, reload] = useLoad(() => api<{ data: TeamMember[] }>('/users'));
   const [problem, setProblem] = useState<string | null>(null);
+  const [adding, setAdding] = useState(false);
+  const [added, setAdded] = useState<string | null>(null);
   const change = (id: string, patch: Record<string, unknown>) => {
     setProblem(null);
     api(`/users/${id}`, 'PATCH', patch).then(reload).catch((e: unknown) => setProblem(describe(e)));
   };
-  const remove = (member: TeamMember) => {
-    if (!confirm(`Remove ${member.name}? This can't be undone.`)) return;
+  const remove = async (member: TeamMember) => {
+    if (!(await ask(`Remove ${member.name}?`, 'Remove them', "This can't be undone."))) return;
     setProblem(null);
     api(`/users/${member.id}`, 'DELETE').then(reload).catch((e: unknown) => setProblem(describe(e)));
   };
   return (
     <>
       <div class="card">
-        <h2 class="card__title">Team</h2>
-        {HUB && (
-          <p class="muted">
-            People, and whether they're an owner or a team member, are managed in StudioHub (Account → People). Each
-            person sets their own booking page and time zone in My account.
-          </p>
-        )}
+        <div class="card__head card__head--gap">
+          <h2>Team</h2>
+          {owner && <Button variant="primary" onClick={() => setAdding(true)}>Add someone</Button>}
+        </div>
+        {added && <Notice tone="success">{added}</Notice>}
         {problem && <Notice tone="error">{problem}</Notice>}
         <Loading result={team}>
           {() => (
+            <Pages items={team.state === 'ready' ? team.data.data : []} row={58}>{(shown) => (
             <table class="table table--plain">
               <thead>
                 <tr><th>Name</th><th>Role</th><th>Booking page</th>{owner && <th />}</tr>
               </thead>
               <tbody>
-                {team.state === 'ready' && team.data.data.map((m) => (
+                {shown.map((m) => (
                   <tr key={m.id} class={m.active ? '' : 'is-off'}>
                     <td>
                       <strong>{m.name}</strong>
@@ -69,7 +72,7 @@ export function TeamTab() {
                             <Button onClick={() => change(m.id, { active: !m.active })}>
                               {m.active ? 'Switch off' : 'Switch on'}
                             </Button>
-                            <Button variant="danger" onClick={() => remove(m)}>Remove</Button>
+                            <Button variant="danger" onClick={() => void remove(m)}>Remove</Button>
                           </span>
                         )}
                       </td>
@@ -78,40 +81,27 @@ export function TeamTab() {
                 ))}
               </tbody>
             </table>
+            )}</Pages>
           )}
         </Loading>
-        {owner && (
-          <p class="hint">
-            Someone leaving? Switch them off: they can't sign in or be booked, and their bookings stay. Move their future
-            bookings to someone else from Bookings.
-          </p>
-        )}
       </div>
-      {owner && <AddPerson onAdded={reload} zone={session.organisation.time_zone} />}
+      {adding && <AddPerson zone={session.organisation.time_zone} onClose={() => setAdding(false)} onAdded={(words) => { setAdding(false); setAdded(words); reload(); }} />}
     </>
   );
 }
 
-function AddPerson({ onAdded, zone: defaultZone }: { onAdded: () => void; zone: string }) {
+function AddPerson({ onAdded, onClose, zone: defaultZone }: { onAdded: (words: string) => void; onClose: () => void; zone: string }) {
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [role, setRole] = useState('user');
   const [zone, setZone] = useState(defaultZone);
-  const [added, setAdded] = useState<string | null>(null);
   const { busy, error, onSubmit } = useSubmit(async () => {
     await api('/users', 'POST', { name, email, password, role, time_zone: zone });
-    setAdded(`${name} can log in with ${email} and the password you chose. Ask them to change it.`);
-    setName('');
-    setEmail('');
-    setPassword('');
-    onAdded();
+    onAdded(`${name} can log in with ${email} and the password you chose. Ask them to change it.`);
   });
   return (
-    <form class="card form-card" onSubmit={onSubmit}>
-      <h2>Add someone</h2>
-      {error && <Notice tone="error">{error}</Notice>}
-      {added && <Notice tone="success">{added}</Notice>}
+    <FormBox title="Add someone" action="Add" busy={busy} error={error} onSubmit={onSubmit} onClose={onClose}>
       <div class="form-grid">
         <Field label="Name" value={name} onValue={setName} required />
         <Field label="Email" type="email" value={email} onValue={setEmail} required />
@@ -119,7 +109,6 @@ function AddPerson({ onAdded, zone: defaultZone }: { onAdded: () => void; zone: 
         <Select label="Role" value={role} onValue={setRole} options={[['user', 'Team member: their own hours and bookings'], ['owner', 'Owner: everything, including settings']]} />
       </div>
       <ZonePicker label="Their time zone" value={zone} onValue={setZone} />
-      <div class="actions"><Button type="submit" variant="primary" busy={busy}>Add</Button></div>
-    </form>
+    </FormBox>
   );
 }

@@ -74,6 +74,11 @@ def get_audit(
     target: str | None = None,
     before: int | None = None,
     limit: Annotated[int, Query(ge=1, le=500)] = 100,
+    offset: Annotated[int | None, Query(ge=0, description="Instead of `before`: skip this many")] = None,
 ) -> dict[str, Any]:
+    """With `offset`, numbered pages: the rows, and how many there are altogether (`total`)."""
+    if offset is not None:
+        rows = audit.recent(conn, target=target, limit=limit, offset=offset)
+        return {"data": rows, "next_before": None, "total": audit.count(conn, target)}
     rows = audit.recent(conn, target=target, before=before, limit=limit)
     return {"data": rows, "next_before": rows[-1]["id"] if len(rows) == limit else None}

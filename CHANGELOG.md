@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.15.0 (2026-12-08)
+
+An app, not a web site: on a computer the window doesn't scroll.
+
+- **Side panels on every screen:** what to do next and who's coming up on the left, How to on the
+  right. Help moves there from the menu.
+- **The week fits the window**, and bookings at the same time sit side by side.
+- **Boxes, a step at a time,** for a new booking and a booking type; boxes for moving, cancelling,
+  approving, time off, days with different hours, calendars, people, keys and webhooks.
+- **Choosing a time** shows a week's days, then the free times on one of them.
+- **Tabs** for Availability, Settings, a booking and a customer. Old addresses still work.
+- **Add a break** splits the day's hours, in place of adding time after them.
+- **Pages:** bookings, customers and history show a page at a time. `GET /customers` gives a
+  `total`; `GET /audit` takes an `offset` and then gives one too.
+- Behind StudioHub, Timekeeper no longer shows its own team, email, security and account set-up.
+- **Fixed:** forgetting to choose a time, or putting in hours that don't make sense, said only
+  "Something went wrong".
+
 ## 0.14.1 (2026-12-06)
 
 - **Behind StudioHub, every email goes through the hub** (StudioHub design §5.3): booking

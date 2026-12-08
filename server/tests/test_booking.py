@@ -231,7 +231,9 @@ def test_customers_are_remembered_by_email(client: TestClient, owner: dict[str, 
     monday = next_monday()
     book(client, at(monday, 9))
     book(client, at(monday, 11), email="CARA@example.com", name="Cara C.")
-    customers = client.get("/api/v1/customers").json()["data"]
+    found = client.get("/api/v1/customers?limit=10&offset=0").json()
+    customers = found["data"]
+    assert found["total"] == 1 and client.get("/api/v1/customers?q=nobody").json()["total"] == 0
     assert len(customers) == 1 and customers[0]["bookings"] == 2 and customers[0]["name"] == "Cara C."
 
 

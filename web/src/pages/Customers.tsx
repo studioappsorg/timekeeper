@@ -9,10 +9,13 @@
  * SPDX-License-Identifier: MIT
  */
 
+import { Pages, ServerPages, Tabs, type Tab } from '@studioapps/ui';
 import { useState } from 'preact/hooks';
 import { api, type Customer } from '../api';
 import { STATUS } from '../labels';
-import { Link, navigate } from '../router';
+import { ask } from '../box';
+import { sidesChanged } from '../sides';
+import { Link, navigate, usePath } from '../router';
 import { useIsOwner, useSession } from '../session';
 import { dateIn, formatDay, formatTime, type Hours } from '../time';
 import { Button, describe, EmptyState, Field, Loading, Notice, PageHeader, TextArea, useDebounced, useLoad, useSubmit } from '../ui';
@@ -20,7 +23,6 @@ import { Button, describe, EmptyState, Field, Loading, Notice, PageHeader, TextA
 export function Customers() {
   const [q, setQ] = useState('');
   const search = useDebounced(q);
-  const [list] = useLoad(() => api<{ data: Customer[]; more: boolean }>(`/customers?q=${encodeURIComponent(search)}`), [search]);
   const { session } = useSession();
   const zone = session.user.time_zone;
   return (
@@ -29,16 +31,20 @@ export function Customers() {
       <div class="toolbar">
         <input class="search" type="search" placeholder="Search by name, email or phone" value={q} onInput={(e) => setQ(e.currentTarget.value)} aria-label="Search customers" />
       </div>
-      <Loading result={list}>
-        {() => list.state === 'ready' && (list.data.data.length === 0 ? (
+      <ServerPages<Customer>
+        of={search} row={42} problem={describe}
+        load={(limit, offset) => api(`/customers?q=${encodeURIComponent(search)}&limit=${limit}&offset=${offset}`)}
+        empty={(
           <EmptyState title={search ? 'No one matches' : 'No customers yet'}>
             <p>{search ? 'Try part of their name or email.' : 'They appear here when they book.'}</p>
           </EmptyState>
-        ) : (
+        )}
+      >
+        {(shown) => (
           <table class="table">
             <thead><tr><th>Name</th><th>Email</th><th>Bookings</th><th>Latest</th></tr></thead>
             <tbody>
-              {list.data.data.map((c) => (
+              {shown.map((c) => (
                 <tr key={c.id} class="is-link" onClick={() => navigate(`/customers/${c.id}`)}>
                   <td><Link href={`/customers/${c.id}`}><strong>{c.name}</strong></Link></td>
                   <td>{c.email}</td>
@@ -48,20 +54,22 @@ export function Customers() {
               ))}
             </tbody>
           </table>
-        ))}
-      </Loading>
+        )}
+      </ServerPages>
     </>
   );
 }
 
 export function CustomerDetail({ id }: { id: string }) {
   const [customer, reload] = useLoad(() => api<Customer>(`/customers/${id}`), [id]);
-  return <Loading result={customer}>{() => customer.state === 'ready' && <CustomerView c={customer.data} reload={reload} />}</Loading>;
+  if (customer.state !== 'ready') return <Loading result={customer}>{() => null}</Loading>;
+  return <CustomerView c={customer.data} reload={reload} />;
 }
 
 function CustomerView({ c, reload }: { c: Customer; reload: () => void }) {
   const { session } = useSession();
   const owner = useIsOwner();
+  const path = usePath();
   const zone = session.user.time_zone;
   const hours = session.organisation.time_format as Hours;
   const [name, setName] = useState(c.name);
@@ -74,46 +82,59 @@ function CustomerView({ c, reload }: { c: Customer; reload: () => void }) {
     setSaved(true);
     reload();
   });
-  const forget = () => {
-    if (!confirm(`Remove ${c.name}'s personal details for good? Upcoming bookings are cancelled without emailing them. This can't be undone.`)) return;
-    api(`/customers/${c.id}/forget`, 'POST').then(reload).catch((e: unknown) => setProblem(describe(e)));
+  const forget = async () => {
+    if (!(await ask(`Remove ${c.name}'s details for good?`, 'Remove them', 'Anything they have coming up is cancelled, without emailing them.'))) return;
+    api(`/customers/${c.id}/forget`, 'POST').then(() => { reload(); sidesChanged(); navigate(base); }).catch((e: unknown) => setProblem(describe(e)));
   };
+  const history = c.history ?? [];
+  const base = `/customers/${c.id}`;
+  const tabs: Tab[] = [
+    [base, 'Bookings', () => (history.length === 0 ? <EmptyState title="No bookings" /> : (
+      <Pages items={history} row={42}>
+        {(shown) => (
+          <table class="table">
+            <thead><tr><th>When</th><th>What</th><th>With</th><th aria-label="Status" /></tr></thead>
+            <tbody>
+              {shown.map((b) => (
+                <tr key={b.id}>
+                  <td><Link href={`/bookings/${b.id}`}>{formatDay(dateIn(b.start_utc, zone), 'short')}, {formatTime(b.start_utc, zone, hours)}</Link></td>
+                  <td>{b.title}</td>
+                  <td>{b.user_name}</td>
+                  <td>{b.status !== 'confirmed' && <span class={`badge badge--${b.status}`}>{STATUS[b.status]}</span>}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </Pages>
+    ))],
+    [`${base}/details`, 'Details and notes', () => (
+      <form class="card form-card" onSubmit={onSubmit}>
+        {error && <Notice tone="error">{error}</Notice>}
+        {saved && <Notice tone="success">Saved.</Notice>}
+        <div class="form-grid">
+          <Field label="Name" value={name} onValue={setName} required />
+          <Field label="Phone" value={phone} onValue={setPhone} />
+        </div>
+        <TextArea label="Notes, just for your team" value={notes} onValue={setNotes} rows={5} />
+        <div class="actions"><Button type="submit" variant="primary" busy={busy}>Save</Button></div>
+      </form>
+    )],
+    ...(owner && !c.email.endsWith('@invalid') ? [[`${base}/remove`, 'Remove', () => (
+      <section class="card form-card">
+        <h2>Remove their personal details</h2>
+        <p class="muted">For when someone asks you to forget them. Their past bookings stay, without their name, email, phone or answers.</p>
+        <div class="actions"><Button variant="danger" onClick={() => void forget()}>Remove details</Button></div>
+      </section>
+    )] satisfies Tab] : []),
+  ];
   return (
     <>
       <div class="crumbs"><Link href="/customers">← Customers</Link></div>
-      <PageHeader title={c.name} intro={c.email} actions={<Link href="/bookings/new" class="btn">New booking</Link>} />
+      <PageHeader title={c.name} intro={[c.email, c.phone].filter(Boolean).join(' · ')}
+                  actions={<Link href={`/bookings/new?customer=${c.id}`} class="btn btn--primary">New booking</Link>} />
       {problem && <Notice tone="error">{problem}</Notice>}
-      <div class="columns">
-        <form class="card form-card" onSubmit={onSubmit}>
-          <h2>Details</h2>
-          {error && <Notice tone="error">{error}</Notice>}
-          {saved && <Notice tone="success">Saved.</Notice>}
-          <Field label="Name" value={name} onValue={setName} required />
-          <Field label="Phone" value={phone} onValue={setPhone} />
-          <TextArea label="Team notes" value={notes} onValue={setNotes} rows={4} hint="Customers never see these." />
-          <div class="actions"><Button type="submit" busy={busy}>Save</Button></div>
-        </form>
-        <section class="card">
-          <h2 class="card__title">Bookings</h2>
-          <ul class="plain-list">
-            {(c.history ?? []).map((b) => (
-              <li key={b.id}>
-                <span>
-                  <Link href={`/bookings/${b.id}`}>{formatDay(dateIn(b.start_utc, zone), 'short')}, {formatTime(b.start_utc, zone, hours)}</Link>{' '}
-                  <span class="muted">{b.title} · {b.user_name}</span>
-                </span>
-                {b.status !== 'confirmed' && <span class={`badge badge--${b.status}`}>{STATUS[b.status]}</span>}
-              </li>
-            ))}
-          </ul>
-        </section>
-      </div>
-      {owner && !c.email.endsWith('@invalid') && (
-        <div class="danger-zone">
-          <div><strong>Remove their personal details</strong><p class="muted small">For a privacy request. Their past bookings stay, without their name, email, phone or answers.</p></div>
-          <Button variant="danger" onClick={forget}>Remove details</Button>
-        </div>
-      )}
+      <Tabs label="This customer" tabs={tabs} address={path} />
     </>
   );
 }
