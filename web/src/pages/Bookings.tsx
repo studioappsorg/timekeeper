@@ -10,6 +10,7 @@
  * SPDX-License-Identifier: MIT
  */
 
+import { Modal, Pages } from '@studioapps/ui';
 import { useMemo, useState } from 'preact/hooks';
 import { api, type Booking, type TeamMember } from '../api';
 import { STATUS } from '../labels';
@@ -17,23 +18,14 @@ import { oneOf, usePref } from '../prefs';
 import { Link, navigate } from '../router';
 import { useIsOwner, useSession } from '../session';
 import { addDays, dateIn, formatDay, formatTime, partsIn, startOfWeek, type Hours } from '../time';
-import { Button, describe, EmptyState, Loading, Notice, PageHeader, useLoad } from '../ui';
+import { sidesChanged } from '../sides';
+import { Button, describe, EmptyState, Loading, Notice, TextArea, useLoad } from '../ui';
+import { zoneMidnight } from '../slots';
+import { NewBooking } from './NewBooking';
 
 const validView = oneOf<'week' | 'list'>('week', 'list');
 
-/** UTC instant of local midnight at the start of `date` in `zone` (searches the offset). */
-export function zoneMidnight(date: string, zone: string): Date {
-  let guess = new Date(`${date}T00:00:00Z`);
-  for (let i = 0; i < 3; i++) {
-    const seen = partsIn(guess, zone);
-    const diff = (Date.parse(`${seen.date}T${seen.time}:00Z`) - Date.parse(`${date}T00:00:00Z`)) / 60000;
-    if (diff === 0) break;
-    guess = new Date(guess.getTime() - diff * 60000);
-  }
-  return guess;
-}
-
-export function Bookings() {
+export function Bookings({ adding = false }: { adding?: boolean }) {
   const { session } = useSession();
   const owner = useIsOwner();
   const zone = session.user.time_zone;
@@ -42,6 +34,7 @@ export function Bookings() {
   const [who, setWho] = usePref<string>('bookings_who', owner ? '' : session.user.id, (v): v is string => typeof v === 'string');
   const today = dateIn(new Date(), zone);
   const [anchor, setAnchor] = useState(today);
+  const [approving, setApproving] = useState(false);
   const first = view === 'week' ? startOfWeek(anchor, session.organisation.week_starts) : anchor;
   const days = view === 'week' ? 7 : 28;
   const start = zoneMidnight(first, zone).toISOString();
@@ -55,27 +48,22 @@ export function Bookings() {
   const [team] = useLoad(() => (owner ? api<{ data: TeamMember[] }>('/users') : Promise.resolve({ data: [] })));
   const label = view === 'week'
     ? `${formatDay(first, 'short')} – ${formatDay(addDays(first, 6), 'short')}`
-    : `From ${formatDay(first, 'short')}`;
+    : `${formatDay(first, 'short')} – ${formatDay(addDays(first, 27), 'short')}`;
+  const waiting = pending.state === 'ready' ? pending.data.data : [];
+  const changed = () => { reload(); reloadPending(); sidesChanged(); };
 
   return (
-    <>
-      <PageHeader
-        title="Bookings"
-        actions={<Link href="/bookings/new" class="btn btn--primary">New booking</Link>}
-      />
-      {pending.state === 'ready' && pending.data.data.length > 0 && (
-        <Approvals items={pending.data.data} zone={zone} hours={hours} onChanged={() => { reload(); reloadPending(); }} />
-      )}
+    <div class={`bookings bookings--${view}`}>
       <div class="toolbar calendar-toolbar">
         <div class="segmented" role="group" aria-label="View">
-          <button type="button" class={view === 'week' ? 'is-active' : ''} onClick={() => setView('week')}>Week</button>
-          <button type="button" class={view === 'list' ? 'is-active' : ''} onClick={() => setView('list')}>List</button>
+          <button type="button" class={view === 'week' ? 'is-active' : ''} aria-pressed={view === 'week'} onClick={() => setView('week')}>Week</button>
+          <button type="button" class={view === 'list' ? 'is-active' : ''} aria-pressed={view === 'list'} onClick={() => setView('list')}>List</button>
         </div>
         <div class="calendar-nav">
           <button type="button" class="icon-button" aria-label="Earlier" onClick={() => setAnchor(addDays(first, -days))}>‹</button>
           <Button onClick={() => setAnchor(today)}>Today</Button>
           <button type="button" class="icon-button" aria-label="Later" onClick={() => setAnchor(addDays(first, days))}>›</button>
-          <strong>{label}</strong>
+          <strong title={`Times are in ${zone.replace(/_/g, ' ')}`}>{label}</strong>
         </div>
         {owner && team.state === 'ready' && team.data.data.length > 1 && (
           <select class="calendar-who" value={who} onChange={(e) => setWho(e.currentTarget.value)} aria-label="Whose bookings">
@@ -83,51 +71,95 @@ export function Bookings() {
             {team.data.data.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
           </select>
         )}
+        <span class="calendar-toolbar__end">
+          {waiting.length > 0 && <Button onClick={() => setApproving(true)}>{waiting.length} to approve</Button>}
+          <Link href="/bookings/new" class="btn btn--primary">New booking</Link>
+        </span>
       </div>
+      {approving && waiting.length > 0 && (
+        <Approvals items={waiting} zone={zone} hours={hours} onChanged={changed} onClose={() => setApproving(false)} />
+      )}
+      {adding && <NewBooking onClose={() => navigate('/')} />}
       <Loading result={list}>
         {() => list.state === 'ready' && (view === 'week'
           ? <Week first={first} zone={zone} hours={hours} bookings={list.data.data} showWho={owner && !who} />
-          : <List bookings={list.data.data} zone={zone} hours={hours} showWho={owner && !who} />)}
+          : <List key={start} bookings={list.data.data} zone={zone} hours={hours} showWho={owner && !who} />)}
       </Loading>
-      <p class="muted small calendar-zone">Times are in {zone.replace(/_/g, ' ')}.</p>
-    </>
+    </div>
   );
 }
 
-function Approvals({ items, zone, hours, onChanged }: { items: Booking[]; zone: string; hours: Hours; onChanged: () => void }) {
+function Approvals({ items, zone, hours, onChanged, onClose }: {
+  items: Booking[]; zone: string; hours: Hours; onChanged: () => void; onClose: () => void;
+}) {
   const [problem, setProblem] = useState<string | null>(null);
+  const [declining, setDeclining] = useState<Booking | null>(null);
+  const [reason, setReason] = useState('');
   const act = (b: Booking, approve: boolean) => {
-    const reason = approve ? '' : prompt('Tell the customer why (optional)') ?? null;
-    if (reason === null) return;
     setProblem(null);
     api(`/bookings/${b.id}/${approve ? 'approve' : 'decline'}`, 'POST', approve ? undefined : { reason })
-      .then(onChanged).catch((e: unknown) => setProblem(describe(e)));
+      .then(() => { setDeclining(null); setReason(''); onChanged(); }).catch((e: unknown) => setProblem(describe(e)));
   };
   return (
-    <section class="card approvals">
-      <h2 class="card__title">Waiting for your approval</h2>
-      {problem && <Notice tone="error">{problem}</Notice>}
-      <ul class="plain-list">
-        {items.map((b) => (
-          <li key={b.id}>
-            <span>
-              <Link href={`/bookings/${b.id}`}><strong>{b.customer_name}</strong></Link>{' '}
-              <span class="muted">{b.title} · {formatDay(dateIn(b.start_utc, zone), 'short')}, {formatTime(b.start_utc, zone, hours)}</span>
-            </span>
-            <span class="row-actions">
-              <Button variant="primary" onClick={() => act(b, true)}>Approve</Button>
-              <Button onClick={() => act(b, false)}>Decline</Button>
-            </span>
-          </li>
-        ))}
-      </ul>
-    </section>
+    <Modal title="Waiting for your approval" onClose={onClose}>
+      <div class="ui-modal__body">
+        {problem && <Notice tone="error">{problem}</Notice>}
+        <ul class="plain-list">
+          {items.map((b) => (
+            <li key={b.id} class="approval">
+              <span>
+                <strong>{b.customer_name}</strong>{' '}
+                <span class="muted">{b.title} · {formatDay(dateIn(b.start_utc, zone), 'short')}, {formatTime(b.start_utc, zone, hours)}</span>
+              </span>
+              {declining?.id !== b.id ? (
+                <span class="row-actions">
+                  <Button variant="primary" onClick={() => act(b, true)}>Approve</Button>
+                  <Button onClick={() => { setDeclining(b); setReason(''); }}>Decline</Button>
+                </span>
+              ) : (
+                <div class="approval__why">
+                  <TextArea label="Tell them why (if you like)" value={reason} onValue={setReason} rows={2} />
+                  <span class="row-actions">
+                    <Button variant="danger" onClick={() => act(b, false)}>Decline it</Button>
+                    <Button onClick={() => setDeclining(null)}>Go back</Button>
+                  </span>
+                </div>
+              )}
+            </li>
+          ))}
+        </ul>
+      </div>
+    </Modal>
   );
 }
 
-const DAY_START = 7 * 60;
-const DAY_END = 20 * 60;
-const PX_PER_MIN = 0.9;
+const DAY_START = 8 * 60;
+const DAY_END = 18 * 60;
+
+interface Placed { b: Booking; day: string; top: number; minutes: number }
+
+/** Bookings at the same time (two people's, say) sit side by side. */
+function spread(day: Placed[]): Array<Placed & { column: number; columns: number }> {
+  const out: Array<Placed & { column: number; columns: number }> = [];
+  let group: typeof out = [];
+  let ends: number[] = [];
+  const close = () => {
+    group.forEach((g) => { g.columns = ends.length; });
+    group = [];
+    ends = [];
+  };
+  for (const item of [...day].sort((x, y) => x.top - y.top)) {
+    if (group.length && ends.every((e) => e <= item.top)) close();
+    let column = ends.findIndex((e) => e <= item.top);
+    if (column === -1) column = ends.length;
+    ends[column] = item.top + item.minutes;
+    const at = { ...item, column, columns: 1 };
+    group.push(at);
+    out.push(at);
+  }
+  close();
+  return out;
+}
 
 function Week({ first, zone, hours, bookings, showWho }: {
   first: string; zone: string; hours: Hours; bookings: Booking[]; showWho: boolean;
@@ -154,22 +186,23 @@ function Week({ first, zone, hours, bookings, showWho }: {
         ))}
         <div class="week-view__hours">
           {rows.map((m) => (
-            <div key={m} class="week-view__hour" style={{ height: `${60 * PX_PER_MIN}px` }}>
+            <div key={m} class="week-view__hour">
               {formatTime(new Date(Date.UTC(2000, 0, 1, m / 60)).toISOString(), 'UTC', hours)}
             </div>
           ))}
         </div>
         {days.map((d) => (
-          <div key={d} class="week-view__day" style={{ height: `${(hi - lo) * PX_PER_MIN}px` }}
-               onDblClick={() => navigate(`/bookings/new?date=${d}`)}>
-            {placed.filter((p) => p.day === d).map(({ b, top, minutes }) => (
+          <div key={d} class="week-view__day" onDblClick={() => navigate(`/bookings/new?date=${d}`)}>
+            {spread(placed.filter((p) => p.day === d)).map(({ b, top, minutes, column, columns }) => (
               <Link
                 key={b.id}
                 href={`/bookings/${b.id}`}
                 class={`event event--${b.status}${minutes < 45 ? ' event--short' : ''}`}
                 style={{
-                  top: `${(top - lo) * PX_PER_MIN}px`,
-                  height: `${Math.max(minutes * PX_PER_MIN, 22)}px`,
+                  top: `${((top - lo) / (hi - lo)) * 100}%`,
+                  height: `max(20px, ${(minutes / (hi - lo)) * 100}%)`,
+                  left: `calc(${(column / columns) * 100}% + 2px)`,
+                  right: `calc(${((columns - column - 1) / columns) * 100}% + 2px)`,
                   '--type-colour': b.colour ?? 'var(--ui-accent)',
                 } as Record<string, string>}
               >
@@ -189,32 +222,26 @@ function List({ bookings, zone, hours, showWho }: { bookings: Booking[]; zone: s
   if (bookings.length === 0) {
     return <EmptyState title="No bookings in these four weeks"><p>Share your booking page, or add one yourself.</p></EmptyState>;
   }
-  const byDay = new Map<string, Booking[]>();
-  for (const b of bookings) {
-    const d = dateIn(b.start_utc, zone);
-    byDay.set(d, [...(byDay.get(d) ?? []), b]);
-  }
   return (
-    <div class="booking-list">
-      {[...byDay.entries()].map(([day, items]) => (
-        <section key={day}>
-          <h2 class="booking-list__day">{formatDay(day)}</h2>
-          <table class="table">
-            <tbody>
-              {items.map((b) => (
-                <tr key={b.id} class={`row--${b.status}`}>
-                  <td class="booking-list__time">{formatTime(b.start_utc, zone, hours)}–{formatTime(b.end_utc, zone, hours)}</td>
-                  <td>
-                    <Link href={`/bookings/${b.id}`}><strong>{b.customer_name}</strong></Link>
-                    <div class="muted small">{b.title}{showWho ? ` · ${b.user_name}` : ''}</div>
-                  </td>
-                  <td>{b.status !== 'confirmed' && <span class={`badge badge--${b.status}`}>{STATUS[b.status]}</span>}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </section>
-      ))}
-    </div>
+    <Pages items={bookings} row={56}>
+      {(shown) => (
+        <table class="table">
+          <thead><tr><th>When</th><th>Who</th><th>What</th><th aria-label="Status" /></tr></thead>
+          <tbody>
+            {shown.map((b) => (
+              <tr key={b.id} class={`row--${b.status}`}>
+                <td class="booking-list__time">
+                  {formatDay(dateIn(b.start_utc, zone), 'short')}
+                  <div class="muted small">{formatTime(b.start_utc, zone, hours)}–{formatTime(b.end_utc, zone, hours)}</div>
+                </td>
+                <td><Link href={`/bookings/${b.id}`}><strong>{b.customer_name}</strong></Link></td>
+                <td>{b.title}{showWho ? <div class="muted small">{b.user_name}</div> : null}</td>
+                <td>{b.status !== 'confirmed' && <span class={`badge badge--${b.status}`}>{STATUS[b.status]}</span>}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </Pages>
   );
 }

@@ -10,6 +10,7 @@
  * SPDX-License-Identifier: MIT
  */
 
+import { PanelButtons } from '@studioapps/ui';
 import { HUB, Link, usePath } from './router';
 import { useSession } from './session';
 import { useTheme } from './theme';
@@ -31,7 +32,7 @@ export function Brand({ link = false }: { link?: boolean }) {
 }
 
 const SECTIONS: Array<{ href: string; label: string; also?: string[] }> = [
-  { href: '/', label: 'Bookings', also: ['/bookings'] },
+  { href: '/', label: 'Bookings', also: ['/bookings', '/welcome'] },
   { href: '/availability', label: 'Availability' },
   { href: '/types', label: 'Booking types' },
   { href: '/customers', label: 'Customers' },
@@ -61,12 +62,13 @@ export function AppBar() {
         ))}
       </nav>
       <div class="app-bar__user">
-        <Link href="/help" class={`app-bar__link${path === '/help' ? ' is-active' : ''}`}>
-          Help
-        </Link>
-        <Link href="/account" class={`app-bar__link${path === '/account' ? ' is-active' : ''}`}>
-          {session.user.name || session.user.email}
-        </Link>
+        <PanelButtons />
+        {/* Behind StudioHub, its bar has who's signed in, their account and Sign out. */}
+        {!HUB && (
+          <Link href="/account" class={`app-bar__link${under('/account') ? ' is-active' : ''}`}>
+            {session.user.name || session.user.email}
+          </Link>
+        )}
         <button
           type="button"
           class="app-bar__link app-bar__button"

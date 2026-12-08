@@ -10,9 +10,11 @@
  * SPDX-License-Identifier: MIT
  */
 
+import { Pages } from '@studioapps/ui';
 import { useState } from 'preact/hooks';
 import { api } from '../api';
-import { Button, Checkbox, Field, Loading, Notice, TextArea, useLoad, useSubmit } from '../ui';
+import { FormBox } from '../box';
+import { Button, Checkbox, Field, Loading, TextArea, useLoad, useSubmit } from '../ui';
 
 interface Template {
   subject: string;
@@ -39,38 +41,39 @@ const NAMES: Record<string, string> = {
 export function MessagesTab() {
   const [data, reload] = useLoad(() => api<Templates>('/email/templates'));
   const [open, setOpen] = useState<string | null>(null);
+  const [audience, setAudience] = useState<'customer' | 'team'>('customer');
   return (
     <Loading result={data}>
       {() => data.state === 'ready' && (
         <>
-          {(['customer', 'team'] as const).map((audience) => (
-            <section class="card" key={audience}>
-              <h2 class="card__title">{audience === 'customer' ? 'To customers' : 'To the team member booked'}</h2>
+            <section class="card form-card">
+              <div class="segmented" role="group" aria-label="Who to">
+                <button type="button" class={audience === 'customer' ? 'is-active' : ''} aria-pressed={audience === 'customer'} onClick={() => setAudience('customer')}>To customers</button>
+                <button type="button" class={audience === 'team' ? 'is-active' : ''} aria-pressed={audience === 'team'} onClick={() => setAudience('team')}>To your team</button>
+              </div>
+              <Pages key={audience} items={Object.entries(data.data.templates[audience])} row={56} head={0}>{(shown) => (
               <ul class="plain-list">
-                {Object.entries(data.data.templates[audience]).map(([event, t]) => {
+                {shown.map(([event, t]) => {
                   const key = `${audience}/${event}`;
                   return (
                     <li key={key} class="message-row">
-                      {open === key ? (
+                      {open === key && (
                         <Editor audience={audience} event={event} template={t} placeholders={data.data.placeholders}
                                 onDone={() => { setOpen(null); reload(); }} />
-                      ) : (
-                        <>
+                      )}
                           <span>
                             <strong>{NAMES[event] ?? event}</strong>{' '}
                             {!t.enabled && <span class="badge">Off</span>}
                             {t.changed && <span class="badge">Your wording</span>}
                             <div class="muted small">{t.subject}</div>
                           </span>
-                          <Button onClick={() => setOpen(key)}>Edit</Button>
-                        </>
-                      )}
+                          <span class="row-actions"><Button onClick={() => setOpen(key)}>Edit</Button></span>
                     </li>
                   );
                 })}
               </ul>
+              )}</Pages>
             </section>
-          ))}
         </>
       )}
     </Loading>
@@ -94,30 +97,24 @@ function Editor({ audience, event, template, placeholders, onDone }: {
   };
   const show = async () => setPreview(await api(`/email/templates/${audience}/${event}/preview`, 'POST', { subject, body }));
   return (
-    <form class="form message-editor" onSubmit={save.onSubmit}>
-      <h3>{NAMES[event] ?? event}</h3>
-      {save.error && <Notice tone="error">{save.error}</Notice>}
-      <Checkbox label="Send this email" checked={enabled} onChecked={setEnabled} />
-      <Field label="Subject" value={subject} onValue={setSubject} required />
-      <TextArea label="Message" value={body} onValue={setBody} rows={10} />
-      <details>
-        <summary class="small">Placeholders</summary>
-        <dl class="facts small">
-          {Object.entries(placeholders).map(([k, v]) => <div key={k}><dt><code>{`{${k}}`}</code></dt><dd>{v}</dd></div>)}
-        </dl>
-      </details>
+    <FormBox title={NAMES[event] ?? event} intro={audience === 'customer' ? 'Sent to the customer' : 'Sent to the person booked'} action="Save" busy={save.busy} error={save.error}
+             onSubmit={save.onSubmit} onClose={onDone} close="Close"
+             extra={<><Button onClick={() => void show()}>Preview</Button>{template.changed && <Button onClick={() => void reset()}>Standard words</Button>}</>}>
       {preview && (
         <div class="inset">
           <strong>{preview.subject}</strong>
           <pre class="message-preview">{preview.text}</pre>
         </div>
       )}
-      <div class="row-actions question__actions">
-        <Button type="submit" variant="primary" busy={save.busy}>Save</Button>
-        <Button onClick={() => void show()}>Preview</Button>
-        {template.changed && <Button onClick={() => void reset()}>Standard wording</Button>}
-        <Button onClick={onDone}>Close</Button>
-      </div>
-    </form>
+      <Checkbox label="Send this email" checked={enabled} onChecked={setEnabled} />
+      <Field label="Subject" value={subject} onValue={setSubject} required />
+      <TextArea label="Message" value={body} onValue={setBody} rows={8} />
+      <details>
+        <summary class="small">Words that fill themselves in</summary>
+        <dl class="facts small">
+          {Object.entries(placeholders).map(([k, v]) => <div key={k}><dt><code>{`{${k}}`}</code></dt><dd>{v}</dd></div>)}
+        </dl>
+      </details>
+    </FormBox>
   );
 }

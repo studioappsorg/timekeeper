@@ -12,6 +12,7 @@
 
 import { useState } from 'preact/hooks';
 import { api } from '../api';
+import { ask, FormBox } from '../box';
 import { Button, CopyText, describe, Field, formatDate, Loading, Notice, useLoad, useSubmit } from '../ui';
 
 interface IntegrationState {
@@ -19,16 +20,24 @@ interface IntegrationState {
   campaign: { connected: boolean; url: string; list_id: string; list_name: string };
 }
 
+const PARTS = [['campaign', 'Newsletter'], ['video', 'Video calls'], ['keys', 'API keys'], ['webhooks', 'Webhooks']] as const;
+
 export function IntegrationsTab() {
   const [state, reload] = useLoad(() => api<IntegrationState>('/integrations'));
+  const [part, setPart] = useState<(typeof PARTS)[number][0]>('campaign');
   return (
     <Loading result={state}>
       {() => state.state === 'ready' && (
         <>
-          <CampaignCard m={state.data.campaign} reload={reload} />
-          <JitsiCard j={state.data.jitsi} />
-          <Keys />
-          <Webhooks />
+          <div class="segmented parts" role="group" aria-label="Connections">
+            {PARTS.map(([key, name]) => (
+              <button key={key} type="button" class={part === key ? 'is-active' : ''} aria-pressed={part === key} onClick={() => setPart(key)}>{name}</button>
+            ))}
+          </div>
+          {part === 'campaign' && <CampaignCard m={state.data.campaign} reload={reload} />}
+          {part === 'video' && <JitsiCard j={state.data.jitsi} onSaved={reload} />}
+          {part === 'keys' && <Keys />}
+          {part === 'webhooks' && <Webhooks />}
         </>
       )}
     </Loading>
@@ -66,12 +75,13 @@ function CampaignCard({ m, reload }: { m: IntegrationState['campaign']; reload: 
   );
 }
 
-function JitsiCard({ j }: { j: IntegrationState['jitsi'] }) {
+function JitsiCard({ j, onSaved }: { j: IntegrationState['jitsi']; onSaved: () => void }) {
   const [base, setBase] = useState(j.base_url);
   const [saved, setSaved] = useState(false);
   const save = useSubmit(async () => {
     await api('/integrations/jitsi', 'PUT', { base_url: base });
     setSaved(true);
+    onSaved();
   });
   return (
     <form class="card form-card" onSubmit={save.onSubmit}>
@@ -89,17 +99,18 @@ interface Key { id: string; name: string; prefix: string; created_at: string; la
 
 function Keys() {
   const [keys, reload] = useLoad(() => api<{ data: Key[] }>('/api-keys'));
-  const [name, setName] = useState('');
+  const [adding, setAdding] = useState(false);
   const [made, setMade] = useState<string | null>(null);
-  const add = useSubmit(async () => {
-    const result = await api<{ key: string }>('/api-keys', 'POST', { name });
-    setMade(result.key);
-    setName('');
-    reload();
-  });
+  const revoke = async (k: Key) => {
+    if (await ask(`Turn off “${k.name}”?`, 'Turn it off', 'Anything using this key stops working.')) void api(`/api-keys/${k.id}`, 'DELETE').then(reload);
+  };
   return (
     <section class="card form-card">
-      <h2>API keys</h2>
+      <div class="card__head">
+        <h2>API keys</h2>
+        <Button variant="primary" onClick={() => setAdding(true)}>New key</Button>
+      </div>
+      {adding && <NewKey onClose={() => setAdding(false)} onMade={(key) => { setAdding(false); setMade(key); reload(); }} />}
       <p class="muted">For other programs using the Timekeeper API (<a href={`${(window as unknown as { __BASE__?: string }).__BASE__ ?? ''}/api/docs`} target="_blank" rel="noopener">documentation</a>). A key can do anything the owner can, so keep it safe.</p>
       {made && <Notice tone="success">Copy it now; it won't be shown again: <CopyText text={made} /></Notice>}
       <Loading result={keys}>
@@ -109,18 +120,25 @@ function Keys() {
               <li key={k.id}>
                 <span><strong>{k.name}</strong> <code class="muted">{k.prefix}…</code>
                   <div class="muted small">{k.last_used_at ? `Last used ${formatDate(k.last_used_at)}` : 'Not used yet'}</div></span>
-                <Button variant="danger" onClick={() => { if (confirm(`Revoke ${k.name}? Anything using it stops working.`)) void api(`/api-keys/${k.id}`, 'DELETE').then(reload); }}>Revoke</Button>
+                <span class="row-actions"><Button variant="danger" onClick={() => void revoke(k)}>Turn off</Button></span>
               </li>
             ))}
           </ul>
         )}
       </Loading>
-      <form class="toolbar toolbar--plain" onSubmit={add.onSubmit}>
-        <Field label="New key's name" value={name} onValue={setName} placeholder="Zapier" required />
-        <Button type="submit" busy={add.busy}>Make a key</Button>
-      </form>
-      {add.error && <Notice tone="error">{add.error}</Notice>}
     </section>
+  );
+}
+
+function NewKey({ onMade, onClose }: { onMade: (key: string) => void; onClose: () => void }) {
+  const [name, setName] = useState('');
+  const { busy, error, onSubmit } = useSubmit(async () => {
+    onMade((await api<{ key: string }>('/api-keys', 'POST', { name })).key);
+  });
+  return (
+    <FormBox title="New key" action="Make it" busy={busy} error={error} onSubmit={onSubmit} onClose={onClose}>
+      <Field label="What it's for" value={name} onValue={setName} placeholder="Zapier" required />
+    </FormBox>
   );
 }
 
@@ -128,16 +146,9 @@ interface Hook { id: string; name: string; url: string; secret: string; events: 
 
 function Webhooks() {
   const [hooks, reload] = useLoad(() => api<{ data: Hook[]; events: string[] }>('/webhooks'));
-  const [name, setName] = useState('');
-  const [url, setUrl] = useState('');
+  const [adding, setAdding] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [tested, setTested] = useState<string | null>(null);
-  const add = useSubmit(async () => {
-    await api('/webhooks', 'POST', { name, url, events: [] });
-    setName('');
-    setUrl('');
-    reload();
-  });
   const test = (h: Hook) => {
     setProblem(null);
     setTested(null);
@@ -145,10 +156,14 @@ function Webhooks() {
   };
   return (
     <section class="card form-card">
-      <h2>Webhooks</h2>
+      <div class="card__head">
+        <h2>Webhooks</h2>
+        <Button variant="primary" onClick={() => setAdding(true)}>New webhook</Button>
+      </div>
+      {adding && <NewWebhook onClose={() => setAdding(false)} onMade={() => { setAdding(false); reload(); }} />}
       <p class="muted">
-        Send a message to another app whenever a booking is made, moved or cancelled: Ledger, FormStudio, a CRM or
-        Zapier. Each message is signed (<code>X-Timekeeper-Signature</code>, HMAC-SHA256 with the secret).
+        Send a message to another app whenever a booking is made, moved or cancelled: Zapier,
+        say. Each message is signed (<code>X-Timekeeper-Signature</code>, HMAC-SHA256 with the secret).
       </p>
       {problem && <Notice tone="error">{problem}</Notice>}
       {tested && <Notice tone="success">Sent a test message to {tested}.</Notice>}
@@ -173,15 +188,21 @@ function Webhooks() {
           </ul>
         )}
       </Loading>
-      <form class="inset" onSubmit={add.onSubmit}>
-        {add.error && <Notice tone="error">{add.error}</Notice>}
-        <div class="form-grid">
-          <Field label="Name" value={name} onValue={setName} placeholder="Ledger" required />
-          <Field label="Address" value={url} onValue={setUrl} placeholder="https://…" required />
-        </div>
-        <div class="actions"><Button type="submit" busy={add.busy}>Add webhook</Button></div>
-      </form>
     </section>
   );
 }
 
+function NewWebhook({ onMade, onClose }: { onMade: () => void; onClose: () => void }) {
+  const [name, setName] = useState('');
+  const [url, setUrl] = useState('');
+  const { busy, error, onSubmit } = useSubmit(async () => {
+    await api('/webhooks', 'POST', { name, url, events: [] });
+    onMade();
+  });
+  return (
+    <FormBox title="New webhook" action="Add" busy={busy} error={error} onSubmit={onSubmit} onClose={onClose}>
+      <Field label="Name" value={name} onValue={setName} placeholder="Zapier" required />
+      <Field label="Address" value={url} onValue={setUrl} placeholder="https://…" required />
+    </FormBox>
+  );
+}

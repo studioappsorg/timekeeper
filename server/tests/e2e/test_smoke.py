@@ -28,10 +28,10 @@ def test_from_install_to_first_booking(server: str, page: Any, browser: Any) -> 
     page.select_option("#zone-your-time-zone", "Australia/Perth")
     page.click("button[type=submit]")
     page.wait_for_selector("text=Let's get you bookable")
-    page.click("button:has-text('Next')")  # weekdays 9 to 5
+    page.click(".step__body button[type=submit]")  # weekdays 9 to 5
     page.wait_for_selector("text=What people can book")
     page.fill("#field-name", "Consultation")
-    page.click("button:has-text('Next')")
+    page.click(".step__body button[type=submit]")
     link = page.locator(".copy code").inner_text()
     assert link.endswith("/book/olive-owner/consultation")
 
@@ -47,5 +47,5 @@ def test_from_install_to_first_booking(server: str, page: Any, browser: Any) -> 
     assert "America/New York" in customer.locator(".public__summary").inner_text()
 
     page.goto(server + "/bookings")
-    page.click("text=List")
+    page.click(".segmented >> text=List")
     page.wait_for_selector("text=Cara Customer")

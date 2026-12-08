@@ -9,35 +9,36 @@
  * SPDX-License-Identifier: MIT
  */
 
+import { Tabs } from '@studioapps/ui';
 import { useState } from 'preact/hooks';
 import { api, type Session, type TwoFactor, type User } from '../api';
 import { ZonePicker } from '../pickers';
-import { href, HUB } from '../router';
+import { href, HUB, usePath } from '../router';
 import { useSession } from '../session';
 import { Button, CopyText, Field, Notice, PageHeader, useSubmit } from '../ui';
 
 export function Account() {
   const { session, updateUser } = useSession();
+  const path = usePath();
   const user = session.user;
   const refresh = async () => updateUser(await api<Session>('/auth/me'));
+  if (user.signs_in_with !== 'password') return <><PageHeader title="My account" intro={user.email} /><You /></>;
   return (
     <>
       <PageHeader title="My account" intro={user.email} />
-      <div class="settings">
-        <Profile user={user} onSaved={refresh} />
-        {user.signs_in_with === 'password' ? (
-          <>
-            <PasswordCard />
-            <TwoFactorCard detail={user.two_factor_detail!} onChanged={refresh} />
-          </>
-        ) : (
-          <div class="card">
-            <p>You sign in with Studio Apps. Change your password and sign-in settings there.</p>
-          </div>
-        )}
-      </div>
+      <Tabs label="My account" address={path} tabs={[
+        ['/account', 'You', () => <You />],
+        ['/account/password', 'Password', () => <PasswordCard />],
+        ['/account/two-factor', 'Two-factor login', () => <TwoFactorCard detail={user.two_factor_detail!} onChanged={refresh} />],
+      ]} />
     </>
   );
+}
+
+/** Your name, booking page and time zone. Behind StudioHub it's a tab of Settings. */
+export function You() {
+  const { session, updateUser } = useSession();
+  return <Profile user={session.user} onSaved={async () => updateUser(await api<Session>('/auth/me'))} />;
 }
 
 function Profile({ user, onSaved }: { user: User; onSaved: () => Promise<void> }) {
@@ -145,7 +146,7 @@ function TwoFactorCard({ detail, onChanged }: { detail: TwoFactor; onChanged: ()
           )}
         </>
       ) : !detail.can_send ? (
-        <Notice>Codes are sent by email, which the owner hasn't set up yet (Settings → Email).</Notice>
+        <Notice>Codes are sent by email, which the owner hasn't set up yet (Settings, Email).</Notice>
       ) : challenge ? (
         <form class="form" onSubmit={confirm.onSubmit}>
           <p>We've sent a code to {challenge.sent_to}.</p>

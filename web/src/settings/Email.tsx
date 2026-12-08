@@ -14,6 +14,7 @@
 
 import { useState } from 'preact/hooks';
 import { api } from '../api';
+import { ask } from '../box';
 import { Button, Checkbox, describe, Field, Loading, Notice, Select, useLoad, useSubmit } from '../ui';
 
 type Security = 'starttls' | 'ssl' | 'none';
@@ -44,8 +45,7 @@ export function EmailTab() {
     <section class="card form-card">
       <h2>Email</h2>
       <p class="muted">
-        The mail server booking confirmations, reminders and login codes are sent through, from one address. Use the SMTP details from your
-        email provider or sending service (Postmark, Mailgun, SMTP2GO, AuthSMTP, Amazon SES and the like).
+        How confirmations and reminders get to customers. Use the SMTP details from your email provider or sending service.
       </p>
       <Loading result={config}>
         {() =>
@@ -116,7 +116,7 @@ function EmailForm({ config, reload }: { config: EmailConfig; reload: () => void
   };
 
   const remove = async () => {
-    if (!confirm('Remove the email settings? Nothing will be able to send email until they are set up again.')) return;
+    if (!(await ask('Remove the email settings?', 'Remove them', 'Nothing can send email until they are set up again.'))) return;
     await api('/email', 'DELETE');
     reload();
   };
@@ -181,7 +181,8 @@ interface Problem {
 /** Emails and calls that haven't gone through: still being retried, or given up on. */
 export function SendingProblems() {
   const [problems, reload] = useLoad(() => api<{ data: Problem[] }>('/email/problems'));
-  if (problems.state !== 'ready' || problems.data.data.length === 0) return null;
+  if (problems.state !== 'ready') return null;
+  if (!problems.data.data.length) return <p class="muted">Everything has been sent.</p>;
   return (
     <section class="card">
       <h2 class="card__title">Not sent yet</h2>

@@ -13,10 +13,10 @@
 import { useState } from 'preact/hooks';
 import { api, type Availability, type BookingType, type LocationKind } from '../api';
 import { TimeInput } from '../pickers';
-import { href, Link } from '../router';
+import { href, HUB, Link } from '../router';
 import { useSession } from '../session';
 import { textToMinutes, WEEKDAYS } from '../time';
-import { Button, CopyText, Field, Notice, PageHeader, Select, TextArea, useSubmit } from '../ui';
+import { Button, CopyText, Field, Notice, PageHeader, Select, TextArea, UserError, useSubmit } from '../ui';
 
 export function Welcome() {
   const [step, setStep] = useState(1);
@@ -55,7 +55,7 @@ function Hours({ onDone }: { onDone: () => void }) {
   const [end, setEnd] = useState('17:00');
   const { busy, error, onSubmit } = useSubmit(async () => {
     const a = textToMinutes(start), b = textToMinutes(end);
-    if (a === null || b === null || b <= a) throw new Error('The finish time must be after the start.');
+    if (a === null || b === null || b <= a) throw new UserError('The finish time must be after the start.');
     const found = await api<Availability>('/availability');
     const schedule = found.schedules.find((s) => s.is_default)!;
     const hours = days.flatMap((on, i) => (on ? [{ weekday: i + 1, start: a, end: b }] : []));
@@ -116,9 +116,9 @@ function Share({ type }: { type: BookingType }) {
     <div class="form">
       <p>You're ready. Send this link to customers, or put it on your website:</p>
       <CopyText text={link} />
-      <Notice>
-        So customers get confirmations and reminders, set up email in <Link href="/settings/email">Settings → Email</Link>.
-      </Notice>
+      {!HUB && <Notice>
+        So customers get confirmations and reminders, set up email in <Link href="/settings/email">Settings, Email</Link>.
+      </Notice>}
       <div class="actions">
         <a class="btn" href={href(`/book/${session.user.slug}/${type.slug}`)} target="_blank" rel="noopener">See it as a customer</a>
         <Link href="/" class="btn btn--primary">Go to bookings</Link>
