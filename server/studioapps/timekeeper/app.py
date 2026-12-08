@@ -138,7 +138,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         v1.include_router(module.router)
     app.include_router(v1)
     if settings.hub:
-        app.include_router(hub.studio_router(settings, hub.HubKeys(settings.hub_url)))
+        app.include_router(hub.studio_router(settings, hub.hub_keys(settings)))
         from . import integrations
 
         integrations.HUB_EVENTS = bool(settings.hub_url and settings.app_credential)
@@ -151,8 +151,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     if settings.base_path:
         app.add_middleware(BasePath, base=settings.base_path)
     if settings.hub:
+        from studioapps.hub import GatewayOnly
         from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 
         app.add_middleware(ProxyHeadersMiddleware, trusted_hosts=list(settings.gateway_ips))
-        app.add_middleware(hub.GatewayOnly, gateway_ips=settings.gateway_ips)
+        app.add_middleware(
+            GatewayOnly,
+            name="Timekeeper",
+            gateway_ips=settings.gateway_ips,
+            problems=errors.problems,
+            open_paths=["/api/v1/health"],  # Docker's check, from inside
+        )
     return app

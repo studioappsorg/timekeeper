@@ -31,35 +31,31 @@ SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
-import base64
 import contextvars
 import hashlib
 import hmac
-import json
 import logging
 import re
 import secrets
 import sqlite3
 import threading
-import time
-import urllib.request
 from collections.abc import Awaitable, Callable, MutableMapping
 from datetime import UTC, datetime, timedelta
 from http.cookies import SimpleCookie
 from typing import Annotated, Any
 from urllib.parse import quote, unquote
 
-from cryptography.exceptions import InvalidSignature
-from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 from fastapi import APIRouter, Depends, Header, Response
 from pydantic import BaseModel, ConfigDict, Field
 from starlette.concurrency import run_in_threadpool
+from studioapps.hub import HubKeys, get_json, studio_path
+from studioapps.hub import report_started as _report_started
 
 from . import __version__, audit, people, store, tenancy
 from .automation import BOOKING_EXAMPLE, MANIFEST_ACTIONS
 from .config import APP_FOLDER, Settings
 from .db import connect, transaction
-from .errors import MEDIA_TYPE, PROBLEM_BASE, ProblemError
+from .errors import ProblemError, problems
 from .home import STATS as HOME_STATS
 from .twofactor import TRUST_COOKIE
 
@@ -292,38 +288,6 @@ def session_for(settings: Settings, account: str, headers: dict[str, str]) -> st
 # The gateway: only it may say who someone is
 
 
-async def _send_problem(send: Any, status: int, kind: str, title: str, detail: str) -> None:
-    """A problem response (RFC 9457) from the ASGI layers, before FastAPI's handlers."""
-    body = {"type": f"{PROBLEM_BASE}{kind}", "title": title, "status": status, "detail": detail}
-    await send({"type": "http.response.start", "status": status, "headers": [(b"content-type", MEDIA_TYPE.encode())]})
-    await send({"type": "http.response.body", "body": json.dumps(body).encode()})
-
-
-def _studio_path(path: str) -> bool:
-    return path == "/_studio" or path.startswith("/_studio/")
-
-
-class GatewayOnly:
-    """Outermost layer. Requests must come from the gateway, except the hub's own calls to
-    /_studio/ (which carry its signed token) and the health check (Docker's, from inside)."""
-
-    def __init__(self, app: ASGIApp, gateway_ips: tuple[str, ...]) -> None:
-        self.app = app
-        self.gateway_ips = gateway_ips
-
-    async def __call__(self, scope: MutableMapping[str, Any], receive: Any, send: Any) -> None:
-        if scope["type"] not in ("http", "websocket"):
-            return await self.app(scope, receive, send)
-        path: str = scope.get("path", "")
-        peer = (scope.get("client") or ("", 0))[0]
-        if _studio_path(path) or path == "/api/v1/health" or peer in self.gateway_ips:
-            return await self.app(scope, receive, send)
-        await _send_problem(
-            send, 403, "not-through-gateway", "Open Timekeeper from StudioHub", "Timekeeper is behind StudioHub here."
-        )
-        return None
-
-
 # What the hub does instead: logging in and out, two-factor login, passwords and resetting them,
 # and adding, changing or removing people.
 _HUB_DOES = [
@@ -365,10 +329,10 @@ class HubScope:
         if scope["type"] != "http":
             return await self.app(scope, receive, send)
         path: str = scope.get("path", "")
-        if _studio_path(path) or path == "/api/v1/health":
+        if studio_path(path) or path == "/api/v1/health":
             return await self.app(scope, receive, send)
         if hub_does(scope.get("method", "GET"), path):
-            await _send_problem(
+            await problems.send(
                 send, 409, "managed-by-studiohub", "Managed in StudioHub",
                 "Signing in, passwords and people are looked after in StudioHub.",
             )  # fmt: skip
@@ -377,7 +341,7 @@ class HubScope:
         account = headers.get("x-studio-account", "")
         account_id = headers.get("x-studio-account-id", "")
         if not tenancy.valid_name(account) or not ACCOUNT_ID.match(account_id):
-            await _send_problem(send, 404, "no-account", "No account", "Open Timekeeper from StudioHub.")
+            await problems.send(send, 404, "no-account", "No account", "Open Timekeeper from StudioHub.")
             return None
         await run_in_threadpool(ensure_account, self.settings, account, account_id)
         token = None
@@ -402,85 +366,16 @@ class HubScope:
 # The hub's signed calls
 
 
-def _unb64(text: str) -> bytes:
-    return base64.urlsafe_b64decode(text + "=" * (-len(text) % 4))
-
-
 def _get_json(url: str, credential: str = "") -> dict[str, Any]:
-    headers = {"Accept": "application/json"}
-    if credential:
-        headers["Authorization"] = f"Bearer {credential}"
-    request = urllib.request.Request(url, headers=headers)
-    with urllib.request.urlopen(request, timeout=10) as response:  # the hub's internal address
-        data: dict[str, Any] = json.loads(response.read())
-        return data
+    return get_json(url, credential)
 
 
-class HubKeys:
-    """The hub's public keys, fetched from its /.well-known/jwks.json and fetched again when a
-    token names a key not seen yet (at most once a minute)."""
-
-    def __init__(self, hub_url: str) -> None:
-        self.hub_url = hub_url
-        self.keys: dict[str, Ed25519PublicKey] = {}
-        self._fetched_at = -60.0
-
-    def key(self, kid: str) -> Ed25519PublicKey | None:
-        if kid not in self.keys and time.monotonic() - self._fetched_at > 60:
-            self._fetched_at = time.monotonic()
-            try:
-                document = _get_json(f"{self.hub_url}/.well-known/jwks.json")
-                self.keys = {
-                    k["kid"]: Ed25519PublicKey.from_public_bytes(_unb64(k["x"]))
-                    for k in document.get("keys", [])
-                    if k.get("kty") == "OKP" and k.get("crv") == "Ed25519"
-                }
-            except Exception:
-                log.warning("Couldn't fetch StudioHub's keys from %s", self.hub_url, exc_info=True)
-        return self.keys.get(kid)
-
-    def verify(self, token: str) -> dict[str, Any]:
-        try:
-            head, body, signature = token.split(".")
-            header = json.loads(_unb64(head))
-            claims: dict[str, Any] = json.loads(_unb64(body))
-        except ValueError as exc:
-            raise ProblemError(401, "bad-token", "Not a StudioHub token") from exc
-        key = self.key(str(header.get("kid", ""))) if header.get("alg") == "EdDSA" else None
-        if key is None:
-            raise ProblemError(401, "bad-token", "Unknown signing key")
-        try:
-            key.verify(_unb64(signature), f"{head}.{body}".encode())
-        except InvalidSignature as exc:
-            raise ProblemError(401, "bad-token", "Bad signature") from exc
-        if not isinstance(claims.get("exp"), int) or claims["exp"] < time.time() - 5:
-            raise ProblemError(401, "bad-token", "Expired token")
-        if claims.get("aud") != SLUG:
-            raise ProblemError(401, "bad-token", "Token for another app")
-        return claims
+def hub_keys(settings: Settings) -> HubKeys:
+    return HubKeys(settings.hub_url, SLUG, lambda url: _get_json(url))
 
 
-def report_started(settings: Settings, attempts: int = 12, wait: float = 5.0) -> None:
-    """Tell the hub which version is running (best effort). Freshly installed, the app starts
-    before the hub has stored its credential, so it tries for a minute."""
-    if not settings.hub_url or not settings.app_credential:
-        return
-    body = json.dumps({"type": "started", "payload": {"version": __version__}}).encode()
-    for attempt in range(attempts):
-        request = urllib.request.Request(
-            f"{settings.hub_url}/_hub/api/apps/{SLUG}/events",
-            data=body,
-            method="POST",
-            headers={"Content-Type": "application/json", "Authorization": f"Bearer {settings.app_credential}"},
-        )
-        try:
-            with urllib.request.urlopen(request, timeout=10) as response:  # the hub's internal address
-                response.read()
-            return
-        except (OSError, ValueError):
-            if attempt + 1 < attempts:
-                time.sleep(wait)
-    log.info("Couldn't tell StudioHub this version started; carrying on")
+def report_started(settings: Settings) -> None:
+    _report_started(SLUG, __version__, settings.hub_url, settings.app_credential)
 
 
 class UserDocument(BaseModel):

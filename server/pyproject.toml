@@ -11,7 +11,7 @@
 
 [project]
 name = "studioapps-timekeeper"
-version = "0.15.0"
+version = "0.16.0"
 description = "Appointment booking, self-hosted. Part of Studio Apps."
 readme = "README.md"
 license = "MIT"
@@ -25,6 +25,8 @@ dependencies = [
   "cryptography>=43",
   "icalendar>=6.0",
   "recurring-ical-events>=3.3",
+  # What every Studio app shares. From the tag's archive, so no git is needed.
+  "studioapps-common @ https://github.com/studioappsorg/studioapps-common/archive/refs/tags/v0.4.0.tar.gz#subdirectory=python",
 ]
 
 [project.optional-dependencies]
