@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.16.0 (2026-12-09)
+
+- **Shared code:** StudioHub's checks, the database, ids and errors come from studioapps-common.
+  Nothing looks or works differently.
+
 ## 0.15.0 (2026-12-08)
 
 An app, not a web site: on a computer the window doesn't scroll.
