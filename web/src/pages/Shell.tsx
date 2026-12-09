@@ -13,8 +13,9 @@
 import { Workspace } from '@studioapps/ui';
 import type { JSX } from 'preact';
 import { useEffect, useRef } from 'preact/hooks';
+import { RecordBox, recordPath, useScreen, type Opened } from '../recordbox';
 import { AppBar } from '../nav';
-import { match, usePath } from '../router';
+import { match, navigate, usePath } from '../router';
 import { helpFor, useNextSteps } from '../sides';
 import { Account } from './Account';
 import { Availability } from './Availability';
@@ -34,11 +35,7 @@ const ROUTES: Array<[string, (p: Params) => JSX.Element]> = [
   ['/', () => <Bookings key="bookings" />],
   ['/bookings', () => <Bookings key="bookings" />],
   ['/bookings/new', () => <Bookings key="bookings" adding />],
-  ['/bookings/:id', (p) => <BookingDetail key={p.id} id={p.id!} />],
-  ['/bookings/:id/:tab', (p) => <BookingDetail key={p.id} id={p.id!} />],
   ['/customers', () => <Customers />],
-  ['/customers/:id', (p) => <CustomerDetail key={p.id} id={p.id!} />],
-  ['/customers/:id/:tab', (p) => <CustomerDetail key={p.id} id={p.id!} />],
   ['/account', () => <Account />],
   ['/account/:tab', () => <Account />],
   ['/availability', () => <Availability />],
@@ -51,8 +48,19 @@ const ROUTES: Array<[string, (p: Params) => JSX.Element]> = [
   ['/settings/:tab', () => <SettingsPage />],
 ];
 
+/** A booking or a customer, in a box over its list. */
+function opened(path: string): Opened | null {
+  const booking = recordPath(path, '/bookings');
+  if (booking) return { key: `b/${booking.id}`, behind: '/bookings', show: () => <BookingDetail id={booking.id} /> };
+  const customer = recordPath(path, '/customers');
+  if (customer) return { key: `c/${customer.id}`, behind: '/customers', show: () => <CustomerDetail id={customer.id} /> };
+  return null;
+}
+
 export function Shell() {
-  const path = usePath();
+  const address = usePath();
+  const record = opened(address);
+  const path = useScreen(address, record);
   const left = useNextSteps(path);
   const main = useRef<HTMLElement>(null);
   // On a computer this part scrolls, not the window, so a new screen starts at its top.
@@ -68,9 +76,10 @@ export function Shell() {
   return (
     <div class="shell shell--app">
       <AppBar />
-      <Workspace left={left} right={helpFor(path)}>
+      <Workspace left={left} right={helpFor(address)}>
         <main class="content" ref={main}><div class="content__page">{page ?? <NotFound />}</div></main>
       </Workspace>
+      {record && <RecordBox key={record.key} onClose={() => navigate(path)}>{record.show()}</RecordBox>}
     </div>
   );
 }
