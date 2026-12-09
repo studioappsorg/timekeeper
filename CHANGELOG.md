@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.16.1
+
+- **Records open in a popup over their list**, so closing one leaves you where you were. Their
+  addresses still work.
+
 ## 0.16.0 (2026-12-09)
 
 - **Shared code:** StudioHub's checks, the database, ids and errors come from studioapps-common.
