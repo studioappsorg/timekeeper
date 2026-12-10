@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.16.3
+
+- **More answers** closes the How to panel on the way to Help.
+
 ## 0.16.2
 
 - **Lists in popups fill the popup** instead of showing three rows, and nothing in a popup scrolls:

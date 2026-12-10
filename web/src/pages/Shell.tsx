@@ -10,7 +10,7 @@
  * SPDX-License-Identifier: MIT
  */
 
-import { Workspace } from '@studioapps/ui';
+import { openDrawer, Workspace } from '@studioapps/ui';
 import type { JSX } from 'preact';
 import { useEffect, useRef } from 'preact/hooks';
 import { RecordBox, recordPath, useScreen, type Opened } from '../recordbox';
@@ -59,6 +59,8 @@ function opened(path: string): Opened | null {
 
 export function Shell() {
   const address = usePath();
+  // A link in a side panel (More answers, say) closes it on the way.
+  useEffect(() => openDrawer(null), [address]);
   const record = opened(address);
   const path = useScreen(address, record);
   const left = useNextSteps(path);
