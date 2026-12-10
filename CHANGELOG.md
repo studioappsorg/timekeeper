@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.16.2
+
+- **Lists in popups fill the popup** instead of showing three rows, and nothing in a popup scrolls:
+  more rows are on the next page. (studioapps-common 0.4.1)
+
 ## 0.16.1
 
 - **Records open in a popup over their list**, so closing one leaves you where you were. Their
