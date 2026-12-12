@@ -259,6 +259,12 @@ export interface BookingTypeFields {
   change_notice: number;
   active: boolean;
   hidden: boolean;
+  /** A one-to-one appointment, or a group: many people book places in the same session. */
+  kind: 'appointment' | 'group';
+  /** Groups: places in each session. */
+  capacity: number;
+  /** Groups: people can wait for a place when a session is full. */
+  waitlist: boolean;
 }
 
 export interface BookingType extends BookingTypeFields {
@@ -308,7 +314,51 @@ export interface Booking {
   customer_phone: string;
   colour: string | null;
   type_slug: string | null;
-  history?: Array<{ id: number; at: string; actor: string; actor_name: string | null; action: string; detail: Record<string, unknown> }>;
+  /** A place in a group session. */
+  session_id: string | null;
+  /** Staff booked this place past the session's limit. */
+  over: boolean;
+  history?: History[];
+}
+
+export type History = { id: number; at: string; actor: string; actor_name: string | null; action: string; detail: Record<string, unknown> };
+
+// ---------------------------------------------------------------------------
+// Groups: rooms and sessions
+
+export interface Room {
+  id: string;
+  name: string;
+  capacity: number;
+  active: boolean;
+  position: number;
+}
+
+export interface GroupSession {
+  id: string;
+  type_id: string | null;
+  user_id: string;
+  room_id: string | null;
+  title: string;
+  start_utc: string;
+  end_utc: string;
+  capacity: number;
+  status: 'scheduled' | 'cancelled';
+  location_kind: LocationKind;
+  location_value: string;
+  note: string;
+  cancel_reason: string;
+  created_by: string;
+  created_at: string;
+  updated_at: string;
+  user_name: string;
+  colour: string | null;
+  type_slug: string | null;
+  room_name: string | null;
+  booked: number;
+  places_left: number;
+  places?: Booking[];
+  history?: History[];
 }
 
 export interface Customer {

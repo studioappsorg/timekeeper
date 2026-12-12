@@ -93,8 +93,17 @@ def busy_for(
         )
         for r in conn.execute(
             f"SELECT start_utc, end_utc, buffer_before, buffer_after, type_id FROM bookings"
-            f" WHERE user_id = ? AND {HOLDS_TIME} AND start_utc < ? AND end_utc > ? AND id != ?",
+            f" WHERE user_id = ? AND session_id IS NULL AND {HOLDS_TIME} AND start_utc < ? AND end_utc > ? AND id != ?",
             (user_id, hi, lo, exclude or ""),
+        )
+    ]
+    # Sessions they run (places in them take nobody's time).
+    busy += [
+        engine.Busy(parse_utc(r["start_utc"]), parse_utc(r["end_utc"]))
+        for r in conn.execute(
+            "SELECT start_utc, end_utc FROM group_sessions WHERE user_id = ? AND status = 'scheduled'"
+            " AND start_utc < ? AND end_utc > ?",
+            (user_id, hi, lo),
         )
     ]
     busy += [

@@ -21,12 +21,19 @@ Errors follow RFC 9457 (`application/problem+json`): `type` ends with a short na
 
 | | |
 |---|---|
-| `GET /bookings?start=…&end=…` | Bookings in a period (UTC ISO times) |
+| `GET /bookings?start=…&end=…` | Bookings in a period (UTC ISO times); places in group sessions too with `places=true` |
 | `GET /bookings/{id}` | One booking, with its history |
 | `POST /bookings` | Book for a customer: `type_id`, `start`, `customer {name, email}`, `answers`, `force`, `notify` |
 | `POST /bookings/{id}/reschedule` | `start`, optionally `user_id` |
 | `POST /bookings/{id}/cancel` | `reason`, `notify` |
-| `GET /types?everyone=true` | Booking types |
+| `GET /types?everyone=true` | Booking types (`kind` is `appointment` or `group`) |
+| `GET /sessions?start=…&end=…` | Group sessions in a period, with `booked` and `places_left` |
+| `POST /sessions` | Add a session: `type_id`, `start`, optionally `user_id`, `room_id`, `capacity` |
+| `GET /sessions/{id}` | One session, with its `places` and history |
+| `PATCH /sessions/{id}` | Change this session only: `start`, `user_id`, `room_id` (`""` for none), `capacity`, `note`, `notify` |
+| `POST /sessions/{id}/cancel` | Cancel it and every place in it: `reason`, `notify` |
+| `POST /sessions/{id}/places` | Give someone a place: `customer {name, email}`, `over`, `notify`; `409 session-full` when full |
+| `GET /rooms` | Rooms (`POST`, `PUT /rooms/{id}` and `DELETE` for owners) |
 | `GET /public/users/{person}/types/{type}/slots?start=&end=&tz=` | Free times (no key needed) |
 | `GET /customers?q=` | Customers |
 | `GET /export/bookings.csv` | Everything, as CSV |

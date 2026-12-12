@@ -74,16 +74,19 @@ export function Types({ open }: { open?: string }) {
                   <div class="type-card__main">
                     <h2><Link href={`/types/${t.id}`}>{t.name}</Link></h2>
                     <p class="muted small">
+                      {t.kind === 'group' && `Group · ${t.capacity} places · `}
                       {[duration(t.duration), ...t.durations.map(duration)].join(' / ')} · {LOCATION[t.location_kind]}
                       {t.requires_approval && ' · needs approval'}
                       {t.hidden && ' · not listed'}
                       {everyone && t.user_name && ` · ${t.user_name}`}
                     </p>
-                    {t.active ? <CopyText text={link} /> : <span class="badge">Switched off</span>}
+                    {!t.active ? <span class="badge">Switched off</span>
+                      : t.kind === 'group' ? <span class="muted small">Add its sessions under <Link href="/">Bookings</Link>.</span>
+                      : <CopyText text={link} />}
                   </div>
                   <div class="row-actions">
                     <Link class="btn" href={`/types/${t.id}`}>Change</Link>
-                    <a class="btn" href={href(`/book/${slug}/${t.slug}`)} target="_blank" rel="noopener">View</a>
+                    {t.kind !== 'group' && <a class="btn" href={href(`/book/${slug}/${t.slug}`)} target="_blank" rel="noopener">View</a>}
                     <Button onClick={() => save(t, { active: !t.active })}>{t.active ? 'Switch off' : 'Switch on'}</Button>
                     <Button onClick={() => act(api<BookingType>(`/types/${t.id}/duplicate`, 'POST'))}>Make a copy</Button>
                   </div>
@@ -102,7 +105,8 @@ const DEFAULTS: BookingTypeFields = {
   location_value: '', phone_direction: 'we_call', buffer_before: 0, buffer_after: 0, min_notice: 240,
   max_days_ahead: 60, slot_interval: null, daily_cap: null, schedule_id: null, requires_approval: false,
   questions: [], instructions: '', form_link: '', newsletter: false, reminders: [1440], allow_cancel: true,
-  allow_reschedule: true, change_notice: 1440, active: true, hidden: false,
+  allow_reschedule: true, change_notice: 1440, active: true, hidden: false, kind: 'appointment', capacity: 10,
+  waitlist: true,
 };
 
 const COLOURS = ['#2f7a68', '#3b7dd8', '#7b5cc4', '#c4507a', '#d17a2f', '#8a8f2f', '#4a5568'];
@@ -133,6 +137,7 @@ function TypeForm({ existing, onClose, onSaved }: { existing: BookingType | null
   const query = forUser === session.user.id ? '' : `?user_id=${forUser}`;
   const [schedules] = useLoad(() => api<Availability>(`/availability${query}`), [query]);
   const set = (patch: Partial<BookingTypeFields>) => setFields({ ...fields, ...patch });
+  const group = fields.kind === 'group';
   const last = step === STEPS.length - 1;
   const go = (n: number) => {
     setStep(n);
@@ -184,11 +189,24 @@ function TypeForm({ existing, onClose, onSaved }: { existing: BookingType | null
           <div class="form">
             {error && <Notice tone="error">{error}</Notice>}
             {step === 0 && <>
+          <div class="field">
+            <span>What people book</span>
+            <div class="segmented segmented--wide" role="radiogroup" aria-label="What people book">
+              {([['appointment', 'An appointment', 'One person at a time'], ['group', 'A place in a group', 'A class, workshop or tour: several people at once']] as const).map(([k, l, h]) => (
+                <button type="button" key={k} role="radio" aria-checked={fields.kind === k} class={fields.kind === k ? 'is-active' : ''}
+                        onClick={() => set(k === 'group'
+                          ? { kind: k, location_kind: fields.location_kind === 'ask' ? 'in_person' : fields.location_kind, duration: fields.duration === 30 ? 60 : fields.duration }
+                          : { kind: k })}>
+                  <strong>{l}</strong><small>{h}</small>
+                </button>
+              ))}
+            </div>
+          </div>
           {people.length > 1 && (
-            <Select label="Who it's with" value={forUser} onValue={setForUser} options={people.map((m) => [m.id, m.name])} />
+            <Select label={group ? 'Who usually runs it' : "Who it's with"} value={forUser} onValue={setForUser} options={people.map((m) => [m.id, m.name])} />
           )}
           <div class="form-grid">
-            <Field label="Name" value={fields.name} onValue={(name) => set({ name })} required placeholder="Initial consultation" />
+            <Field label="Name" value={fields.name} onValue={(name) => set({ name })} required placeholder={group ? 'Vinyasa' : 'Initial consultation'} />
             <Field label="Its web address" value={fields.slug} onValue={(slug) => set({ slug })} placeholder="Made from the name" />
           </div>
           <TextArea label="Description" value={fields.description} rows={2} onValue={(description) => set({ description })} hint="Shown to customers before they book." />
@@ -204,7 +222,14 @@ function TypeForm({ existing, onClose, onSaved }: { existing: BookingType | null
           <div class="form-grid">
             <Select label="Length" value={String(fields.duration)} onValue={(v) => set({ duration: Number(v) })}
                     options={[...new Set([...LENGTHS, fields.duration])].sort((a, b) => a - b).map((m) => [String(m), duration(m)])} />
-            <div class="field">
+            {group && <>
+              <Field label="Places in each session" type="number" value={String(fields.capacity)}
+                     onValue={(v) => set({ capacity: Math.max(1, Math.min(1000, Number(v) || 1)) })} required
+                     hint="A session in a smaller room gets fewer." />
+              <Checkbox label="A waiting list when it's full" hint="The first in line gets a cancelled place."
+                        checked={fields.waitlist} onChecked={(waitlist) => set({ waitlist })} />
+            </>}
+            {!group && <div class="field">
               <span>Customers may also choose</span>
               <div class="chips">
                 {LENGTHS.filter((m) => m !== fields.duration).map((m) => (
@@ -216,12 +241,12 @@ function TypeForm({ existing, onClose, onSaved }: { existing: BookingType | null
                   </label>
                 ))}
               </div>
-            </div>
+            </div>}
           </div>
             </>}
             {step === 1 && <>
           <Select label="How you'll meet" value={fields.location_kind} onValue={(v) => set({ location_kind: v as LocationKind })}
-                  options={Object.entries(LOCATION) as Array<[string, string]>} />
+                  options={(Object.entries(LOCATION) as Array<[string, string]>).filter(([k]) => !group || k !== 'ask')} />
           {fields.location_kind === 'in_person' && (
             <TextArea label="Address" value={fields.location_value} onValue={(location_value) => set({ location_value })} rows={2} required />
           )}
@@ -239,13 +264,24 @@ function TypeForm({ existing, onClose, onSaved }: { existing: BookingType | null
                    placeholder="https://zoom.us/j/…" hint="Your Zoom, Teams or Google Meet link. Sent to customers once booked." required />
           )}
           {fields.location_kind === 'jitsi' && (
-            <p class="hint">Each booking gets its own private video room, sent to the customer once booked.</p>
+            <p class="hint">{group ? 'Each session gets one private video room, shared by everyone in it.' : 'Each booking gets its own private video room, sent to the customer once booked.'}</p>
           )}
           {fields.location_kind === 'ask' && (
             <p class="hint">Customers type where they'd like to meet, or the number to call them on.</p>
           )}
             </>}
-            {step === 2 && <>
+            {step === 2 && group && <>
+          <p class="hint">A group runs in its sessions, not in your hours. Add sessions under <Link href="/">Bookings</Link>.</p>
+          <div class="form-grid">
+            <Select label="People can book up to" value={String(fields.min_notice)} onValue={(v) => set({ min_notice: Number(v) })}
+                    options={withCurrent(NOTICE_CHOICES, fields.min_notice).map(([m, l]) => [String(m), m ? `${l} before` : 'The start'])} />
+            <Select label="Sessions open for booking" value={String(fields.max_days_ahead)} onValue={(v) => set({ max_days_ahead: Number(v) })}
+                    options={[[7, '1 week ahead'], [14, '2 weeks ahead'], [30, '30 days ahead'], [60, '60 days ahead'], [90, '90 days ahead'],
+                      ...(([7, 14, 30, 60, 90].includes(fields.max_days_ahead)) ? [] : [[fields.max_days_ahead, `${fields.max_days_ahead} days ahead`]])]
+                      .map(([d, l]) => [String(d), String(l)])} />
+          </div>
+            </>}
+            {step === 2 && !group && <>
           <Loading result={schedules}>
             {() => schedules.state === 'ready' && schedules.data.schedules.length > 1 ? (
               <Select label="Hours" value={fields.schedule_id ?? ''} onValue={(v) => set({ schedule_id: v || null })}
@@ -283,10 +319,10 @@ function TypeForm({ existing, onClose, onSaved }: { existing: BookingType | null
           <Checkbox label="Offer to join our newsletter (Campaign)" hint="An unticked box on the booking form. Set up Campaign in Settings, Connections." checked={fields.newsletter} onChecked={(newsletter) => set({ newsletter })} />
             </>}
             {step === 5 && <>
-          <Checkbox label="I approve each booking first" hint="Customers get a 'request received' email; it's confirmed once you approve it." checked={fields.requires_approval} onChecked={(requires_approval) => set({ requires_approval })} />
+          {!group && <Checkbox label="I approve each booking first" hint="Customers get a 'request received' email; it's confirmed once you approve it." checked={fields.requires_approval} onChecked={(requires_approval) => set({ requires_approval })} />}
           <Checkbox label="Customers can cancel online" checked={fields.allow_cancel} onChecked={(allow_cancel) => set({ allow_cancel })} />
-          <Checkbox label="Customers can reschedule online" checked={fields.allow_reschedule} onChecked={(allow_reschedule) => set({ allow_reschedule })} />
-          {(fields.allow_cancel || fields.allow_reschedule) && (
+          {!group && <Checkbox label="Customers can reschedule online" checked={fields.allow_reschedule} onChecked={(allow_reschedule) => set({ allow_reschedule })} />}
+          {(fields.allow_cancel || (!group && fields.allow_reschedule)) && (
             <Select label="Up until" value={String(fields.change_notice)} onValue={(v) => set({ change_notice: Number(v) })}
                     options={withCurrent(NOTICE_CHOICES, fields.change_notice).map(([m, l]) => [String(m), m ? `${l} before` : 'The start'])} />
           )}

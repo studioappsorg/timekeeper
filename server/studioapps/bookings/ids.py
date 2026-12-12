@@ -26,6 +26,8 @@ PREFIXES: Final = {
     "calendar": "cal",
     "api_key": "key",
     "webhook": "whk",
+    "room": "rom",
+    "session": "ses",
 }
 
 

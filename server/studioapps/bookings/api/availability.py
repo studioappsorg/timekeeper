@@ -316,9 +316,11 @@ def add_block(body: BlockIn, conn: Db, person: UserPrincipal, user_id: str | Non
         )
         audit.record(conn, person.actor, "block.added", block_id, user=user["id"], kind=body.kind)
     clashes = conn.execute(
-        f"SELECT id, title, start_utc FROM bookings WHERE user_id = ? AND {availability.HOLDS_TIME}"
+        f"SELECT id, title, start_utc FROM bookings WHERE user_id = ? AND session_id IS NULL"
+        f" AND {availability.HOLDS_TIME} AND start_utc < ? AND end_utc > ?"
+        " UNION ALL SELECT id, title, start_utc FROM group_sessions WHERE user_id = ? AND status = 'scheduled'"
         " AND start_utc < ? AND end_utc > ? ORDER BY start_utc",
-        (user["id"], utc_text(end), utc_text(start)),
+        (user["id"], utc_text(end), utc_text(start), user["id"], utc_text(end), utc_text(start)),
     ).fetchall()
     row = conn.execute("SELECT * FROM blocks WHERE id = ?", (block_id,)).fetchone()
     return {**_block(row, zone), "clashes": [dict(c) for c in clashes]}

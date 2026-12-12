@@ -42,7 +42,7 @@ async function load(owner: boolean): Promise<Overview> {
   const end = encodeURIComponent(new Date(Date.now() + 7 * DAY_MS).toISOString());
   const [pending, coming, types, email, unsent] = await Promise.all([
     api<{ data: Booking[] }>('/bookings/pending'),
-    api<{ data: Booking[] }>(`/bookings?start=${start}&end=${end}&status=confirmed`),
+    api<{ data: Booking[] }>(`/bookings?start=${start}&end=${end}&status=confirmed&places=true`),
     api<{ data: BookingType[] }>('/types'),
     owner && !HUB ? api<{ configured: boolean }>('/email') : { configured: true },
     owner ? api<{ data: unknown[] }>('/email/problems') : { data: [] },

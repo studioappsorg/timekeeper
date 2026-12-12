@@ -100,7 +100,7 @@ interface FieldProps {
   onValue: (value: string) => void;
   hint?: string;
   id?: string;
-  type?: 'text' | 'email' | 'password' | 'url' | 'number';
+  type?: 'text' | 'email' | 'password' | 'url' | 'number' | 'date' | 'time';
   required?: boolean;
   autoComplete?: string;
   placeholder?: string;

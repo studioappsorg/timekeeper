@@ -19,7 +19,7 @@ import { useTheme } from './theme';
 export function Brand({ link = false }: { link?: boolean }) {
   const mark = (
     <>
-      <span class="brand__mark" aria-hidden="true">◷</span> <span class="brand__accent">Time</span>keeper
+      <span class="brand__mark" aria-hidden="true">◷</span> <span class="brand__accent">Book</span>ings
     </>
   );
   return link ? (

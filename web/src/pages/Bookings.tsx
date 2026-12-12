@@ -12,7 +12,7 @@
 
 import { Modal, Pages } from '@studioapps/ui';
 import { useMemo, useState } from 'preact/hooks';
-import { api, type Booking, type TeamMember } from '../api';
+import { api, type Booking, type BookingType, type GroupSession, type TeamMember } from '../api';
 import { STATUS } from '../labels';
 import { oneOf, usePref } from '../prefs';
 import { Link, navigate } from '../router';
@@ -22,10 +22,11 @@ import { sidesChanged } from '../sides';
 import { Button, describe, EmptyState, Loading, Notice, TextArea, useLoad } from '../ui';
 import { zoneMidnight } from '../slots';
 import { NewBooking } from './NewBooking';
+import { NewSession } from './SessionDetail';
 
 const validView = oneOf<'week' | 'list'>('week', 'list');
 
-export function Bookings({ adding = false }: { adding?: boolean }) {
+export function Bookings({ adding = false, addingSession = false }: { adding?: boolean; addingSession?: boolean }) {
   const { session } = useSession();
   const owner = useIsOwner();
   const zone = session.user.time_zone;
@@ -44,13 +45,20 @@ export function Bookings({ adding = false }: { adding?: boolean }) {
     () => api<{ data: Booking[] }>(`/bookings?start=${encodeURIComponent(start)}&end=${encodeURIComponent(end)}${filter}`),
     [start, end, filter],
   );
+  const [groups, reloadGroups] = useLoad(
+    () => api<{ data: GroupSession[] }>(`/sessions?start=${encodeURIComponent(start)}&end=${encodeURIComponent(end)}${filter}`),
+    [start, end, filter],
+  );
+  const [types] = useLoad(() => api<{ data: BookingType[] }>(`/types${owner ? '?everyone=true' : ''}`));
+  const hasGroups = types.state === 'ready' && types.data.data.some((t) => t.kind === 'group' && t.active);
+  const sessions = groups.state === 'ready' ? groups.data.data : [];
   const [pending, reloadPending] = useLoad(() => api<{ data: Booking[] }>('/bookings/pending'));
   const [team] = useLoad(() => (owner ? api<{ data: TeamMember[] }>('/users') : Promise.resolve({ data: [] })));
   const label = view === 'week'
     ? `${formatDay(first, 'short')} – ${formatDay(addDays(first, 6), 'short')}`
     : `${formatDay(first, 'short')} – ${formatDay(addDays(first, 27), 'short')}`;
   const waiting = pending.state === 'ready' ? pending.data.data : [];
-  const changed = () => { reload(); reloadPending(); sidesChanged(); };
+  const changed = () => { reload(); reloadGroups(); reloadPending(); sidesChanged(); };
 
   return (
     <div class={`bookings bookings--${view}`}>
@@ -73,6 +81,7 @@ export function Bookings({ adding = false }: { adding?: boolean }) {
         )}
         <span class="calendar-toolbar__end">
           {waiting.length > 0 && <Button onClick={() => setApproving(true)}>{waiting.length} to approve</Button>}
+          {hasGroups && <Link href="/sessions/new" class="btn">New session</Link>}
           <Link href="/bookings/new" class="btn btn--primary">New booking</Link>
         </span>
       </div>
@@ -80,10 +89,11 @@ export function Bookings({ adding = false }: { adding?: boolean }) {
         <Approvals items={waiting} zone={zone} hours={hours} onChanged={changed} onClose={() => setApproving(false)} />
       )}
       {adding && <NewBooking onClose={() => navigate('/')} />}
+      {addingSession && <NewSession onClose={() => navigate('/')} />}
       <Loading result={list}>
         {() => list.state === 'ready' && (view === 'week'
-          ? <Week first={first} zone={zone} hours={hours} bookings={list.data.data} showWho={owner && !who} />
-          : <List key={start} bookings={list.data.data} zone={zone} hours={hours} showWho={owner && !who} />)}
+          ? <Week first={first} zone={zone} hours={hours} bookings={list.data.data} sessions={sessions} showWho={owner && !who} />
+          : <List key={start} bookings={list.data.data} sessions={sessions} zone={zone} hours={hours} showWho={owner && !who} />)}
       </Loading>
     </div>
   );
@@ -136,7 +146,9 @@ function Approvals({ items, zone, hours, onChanged, onClose }: {
 const DAY_START = 8 * 60;
 const DAY_END = 18 * 60;
 
-interface Placed { b: Booking; day: string; top: number; minutes: number }
+/** An appointment, or a group session (one block, however many are booked). */
+type Item = { kind: 'booking'; b: Booking } | { kind: 'session'; s: GroupSession };
+interface Placed { item: Item; id: string; start: string; day: string; top: number; minutes: number }
 
 /** Bookings at the same time (two people's, say) sit side by side. */
 function spread(day: Placed[]): Array<Placed & { column: number; columns: number }> {
@@ -161,18 +173,22 @@ function spread(day: Placed[]): Array<Placed & { column: number; columns: number
   return out;
 }
 
-function Week({ first, zone, hours, bookings, showWho }: {
-  first: string; zone: string; hours: Hours; bookings: Booking[]; showWho: boolean;
+function Week({ first, zone, hours, bookings, sessions, showWho }: {
+  first: string; zone: string; hours: Hours; bookings: Booking[]; sessions: GroupSession[]; showWho: boolean;
 }) {
   const days = Array.from({ length: 7 }, (_, i) => addDays(first, i));
   const today = dateIn(new Date(), zone);
-  const placed = useMemo(() => bookings
-    .filter((b) => b.status !== 'cancelled' && b.status !== 'declined')
-    .map((b) => {
-      const s = partsIn(b.start_utc, zone);
-      const minutes = (Date.parse(b.end_utc) - Date.parse(b.start_utc)) / 60000;
-      return { b, day: s.date, top: s.hour * 60 + s.minute, minutes };
-    }), [bookings, zone]);
+  const placed = useMemo(() => {
+    const items: Array<{ item: Item; id: string; start: string; end: string }> = [
+      ...bookings.filter((b) => b.status !== 'cancelled' && b.status !== 'declined')
+        .map((b) => ({ item: { kind: 'booking', b } as Item, id: b.id, start: b.start_utc, end: b.end_utc })),
+      ...sessions.map((s) => ({ item: { kind: 'session', s } as Item, id: s.id, start: s.start_utc, end: s.end_utc })),
+    ];
+    return items.map(({ item, id, start, end }) => {
+      const at = partsIn(start, zone);
+      return { item, id, start, day: at.date, top: at.hour * 60 + at.minute, minutes: (Date.parse(end) - Date.parse(start)) / 60000 };
+    });
+  }, [bookings, sessions, zone]);
   const lo = Math.min(DAY_START, ...placed.map((p) => Math.floor(p.top / 60) * 60));
   const hi = Math.max(DAY_END, ...placed.map((p) => Math.ceil((p.top + p.minutes) / 60) * 60));
   const rows = Array.from({ length: (hi - lo) / 60 }, (_, i) => lo + i * 60);
@@ -193,23 +209,33 @@ function Week({ first, zone, hours, bookings, showWho }: {
         </div>
         {days.map((d) => (
           <div key={d} class="week-view__day" onDblClick={() => navigate(`/bookings/new?date=${d}`)}>
-            {spread(placed.filter((p) => p.day === d)).map(({ b, top, minutes, column, columns }) => (
-              <Link
-                key={b.id}
-                href={`/bookings/${b.id}`}
-                class={`event event--${b.status}${minutes < 45 ? ' event--short' : ''}`}
-                style={{
-                  top: `${((top - lo) / (hi - lo)) * 100}%`,
-                  height: `max(20px, ${(minutes / (hi - lo)) * 100}%)`,
-                  left: `calc(${(column / columns) * 100}% + 2px)`,
-                  right: `calc(${((columns - column - 1) / columns) * 100}% + 2px)`,
-                  '--type-colour': b.colour ?? 'var(--ui-accent)',
-                } as Record<string, string>}
-              >
-                <strong>{formatTime(b.start_utc, zone, hours)} {b.customer_name}</strong>
-                <span>{b.title}{showWho ? ` · ${b.user_name}` : ''}</span>
-              </Link>
-            ))}
+            {spread(placed.filter((p) => p.day === d)).map(({ item, id, start, top, minutes, column, columns }) => {
+              const style = {
+                top: `${((top - lo) / (hi - lo)) * 100}%`,
+                height: `max(20px, ${(minutes / (hi - lo)) * 100}%)`,
+                left: `calc(${(column / columns) * 100}% + 2px)`,
+                right: `calc(${((columns - column - 1) / columns) * 100}% + 2px)`,
+                '--type-colour': (item.kind === 'booking' ? item.b.colour : item.s.colour) ?? 'var(--ui-accent)',
+              } as Record<string, string>;
+              const short = minutes < 45 ? ' event--short' : '';
+              if (item.kind === 'session') {
+                const s = item.s;
+                const full = s.booked >= s.capacity;
+                return (
+                  <Link key={id} href={`/sessions/${id}`} class={`event event--group${full ? ' event--full' : ''}${short}`} style={style}>
+                    <strong>{formatTime(start, zone, hours)} {s.title}</strong>
+                    <span><span class="event__count">{s.booked}/{s.capacity}</span>{[showWho ? s.user_name : '', s.room_name ?? ''].filter(Boolean).join(' · ')}</span>
+                  </Link>
+                );
+              }
+              const b = item.b;
+              return (
+                <Link key={id} href={`/bookings/${id}`} class={`event event--${b.status}${short}`} style={style}>
+                  <strong>{formatTime(start, zone, hours)} {b.customer_name}</strong>
+                  <span>{b.title}{showWho ? ` · ${b.user_name}` : ''}</span>
+                </Link>
+              );
+            })}
           </div>
         ))}
       </div>
@@ -218,17 +244,29 @@ function Week({ first, zone, hours, bookings, showWho }: {
   );
 }
 
-function List({ bookings, zone, hours, showWho }: { bookings: Booking[]; zone: string; hours: Hours; showWho: boolean }) {
-  if (bookings.length === 0) {
+function List({ bookings, sessions, zone, hours, showWho }: {
+  bookings: Booking[]; sessions: GroupSession[]; zone: string; hours: Hours; showWho: boolean;
+}) {
+  if (bookings.length === 0 && sessions.length === 0) {
     return <EmptyState title="No bookings in these four weeks"><p>Share your booking page, or add one yourself.</p></EmptyState>;
   }
   return (
-    <Pages items={bookings} row={56}>
+    <Pages items={merged(bookings, sessions)} row={56}>
       {(shown) => (
         <table class="table">
           <thead><tr><th>When</th><th>Who</th><th>What</th><th aria-label="Status" /></tr></thead>
           <tbody>
-            {shown.map((b) => (
+            {shown.map((row) => (row.kind === 'session' ? (
+              <tr key={row.s.id}>
+                <td class="booking-list__time">
+                  {formatDay(dateIn(row.s.start_utc, zone), 'short')}
+                  <div class="muted small">{formatTime(row.s.start_utc, zone, hours)}–{formatTime(row.s.end_utc, zone, hours)}</div>
+                </td>
+                <td><Link href={`/sessions/${row.s.id}`}><strong>{row.s.booked} of {row.s.capacity} booked</strong></Link></td>
+                <td>{row.s.title}{showWho ? <div class="muted small">{row.s.user_name}</div> : null}</td>
+                <td>{row.s.booked >= row.s.capacity && <span class="badge">Full</span>}</td>
+              </tr>
+            ) : ((b) => (
               <tr key={b.id} class={`row--${b.status}`}>
                 <td class="booking-list__time">
                   {formatDay(dateIn(b.start_utc, zone), 'short')}
@@ -238,10 +276,19 @@ function List({ bookings, zone, hours, showWho }: { bookings: Booking[]; zone: s
                 <td>{b.title}{showWho ? <div class="muted small">{b.user_name}</div> : null}</td>
                 <td>{b.status !== 'confirmed' && <span class={`badge badge--${b.status}`}>{STATUS[b.status]}</span>}</td>
               </tr>
-            ))}
+            ))(row.b)))}
           </tbody>
         </table>
       )}
     </Pages>
   );
+}
+
+/** Appointments and sessions together, in time order. */
+function merged(bookings: Booking[], sessions: GroupSession[]): Item[] {
+  const all: Array<[string, Item]> = [
+    ...bookings.map((b): [string, Item] => [b.start_utc, { kind: 'booking', b }]),
+    ...sessions.map((s): [string, Item] => [s.start_utc, { kind: 'session', s }]),
+  ];
+  return all.sort((x, y) => Date.parse(x[0]) - Date.parse(y[0])).map(([, item]) => item);
 }
