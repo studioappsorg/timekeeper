@@ -36,6 +36,7 @@ const NAMES: Record<string, string> = {
   rescheduled: 'Moved',
   cancelled: 'Cancelled',
   reminder: 'Reminder',
+  teacher_changed: 'Change of teacher (groups)',
 };
 
 export function MessagesTab() {

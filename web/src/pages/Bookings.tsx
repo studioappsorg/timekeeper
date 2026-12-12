@@ -222,7 +222,7 @@ function Week({ first, zone, hours, bookings, sessions, showWho }: {
                 const s = item.s;
                 const full = s.booked >= s.capacity;
                 return (
-                  <Link key={id} href={`/sessions/${id}`} class={`event event--group${full ? ' event--full' : ''}${short}`} style={style}>
+                  <Link key={id} href={`/sessions/${id}`} class={`event event--group${full ? ' event--full' : ''}${s.needs_cover ? ' event--cover' : ''}${short}`} style={style}>
                     <strong>{formatTime(start, zone, hours)} {s.title}</strong>
                     <span><span class="event__count">{s.booked}/{s.capacity}</span>{[showWho ? s.user_name : '', s.room_name ?? ''].filter(Boolean).join(' · ')}</span>
                   </Link>

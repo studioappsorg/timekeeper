@@ -28,6 +28,7 @@ PREFIXES: Final = {
     "webhook": "whk",
     "room": "rom",
     "session": "ses",
+    "timetable": "tmt",
 }
 
 

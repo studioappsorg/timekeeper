@@ -334,6 +334,31 @@ export interface Room {
   position: number;
 }
 
+export interface TimetableEntry {
+  id: string;
+  type_id: string;
+  title: string;
+  colour: string;
+  duration: number;
+  user_id: string;
+  user_name: string;
+  room_id: string | null;
+  room_name: string | null;
+  weekday: number;
+  start_min: number;
+  capacity: number | null;
+  places: number;
+  starts_on: string;
+  ends_on: string | null;
+  running: boolean;
+}
+
+export interface Timetable {
+  time_zone: string;
+  entries: TimetableEntry[];
+  skipped: Array<{ timetable_id: string; occurs_on: string; title: string; reason: string }>;
+}
+
 export interface GroupSession {
   id: string;
   type_id: string | null;
@@ -359,6 +384,10 @@ export interface GroupSession {
   places_left: number;
   places?: Booking[];
   history?: History[];
+  timetable_id: string | null;
+  occurs_on: string | null;
+  changed: boolean;
+  needs_cover?: boolean;
 }
 
 export interface Customer {

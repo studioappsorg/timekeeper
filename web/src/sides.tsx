@@ -106,9 +106,11 @@ function NextSteps({ overview: o }: { overview: Overview }) {
       <h3 class="side-title">Coming up</h3>
       {o.coming.length ? (
         <ul class="coming">
-          {o.coming.slice(0, 5).map((b) => (
-            <li key={b.id}>
-              <Link href={`/bookings/${b.id}`}>{b.customer_name}</Link>
+          {upcoming(o.coming).slice(0, 5).map(({ b, people }) => (
+            <li key={b.session_id ?? b.id}>
+              {b.session_id
+                ? <Link href={`/sessions/${b.session_id}`}>{b.title} · {count(people, 'person', 'people')}</Link>
+                : <Link href={`/bookings/${b.id}`}>{b.customer_name}</Link>}
               <span>{when(b)}{owner && b.user_id !== session.user.id ? ` · ${b.user_name}` : ''}</span>
             </li>
           ))}
@@ -211,4 +213,19 @@ export function helpFor(path: string): PanelContent | undefined {
       </div>
     ),
   };
+}
+
+/** Appointments one by one; places in a group session as one line, with how many are coming. */
+function upcoming(coming: Booking[]): Array<{ b: Booking; people: number }> {
+  const out: Array<{ b: Booking; people: number }> = [];
+  const seen = new Map<string, { b: Booking; people: number }>();
+  for (const b of coming) {
+    if (!b.session_id) { out.push({ b, people: 1 }); continue; }
+    const had = seen.get(b.session_id);
+    if (had) { had.people++; continue; }
+    const line = { b, people: 1 };
+    seen.set(b.session_id, line);
+    out.push(line);
+  }
+  return out;
 }

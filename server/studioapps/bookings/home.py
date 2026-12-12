@@ -70,16 +70,51 @@ def attention(conn: sqlite3.Connection, user_id: str | None, role: str, base_pat
         sql += " AND user_id = ?"
         args = (user_id,)
     rows = conn.execute(sql + " ORDER BY start_utc", args).fetchall()
+    items = _groups_attention(conn, user_id if role != "owner" else None, role, base_path)
     if not rows:
-        return []
+        return items
     n = len(rows)
     one = rows[0]["id"] if n == 1 else None
     return [
+        *items,
         {
             "key": "waiting-for-approval",
             "text": f"{n} booking{'s' if n != 1 else ''} waiting for approval",
             "count": n,
             "level": "urgent" if n and rows[0]["start_utc"] < _utc(datetime.now(UTC) + timedelta(days=1)) else "normal",
             "link": f"{base_path}/bookings/{one}" if one else f"{base_path}/bookings",
-        }
+        },
     ]
+
+
+def _groups_attention(conn: sqlite3.Connection, user_id: str | None, role: str, base_path: str) -> list[dict[str, Any]]:
+    """Group sessions in the next two weeks whose teacher is away, and timetable dates that
+    couldn't be made (owners)."""
+    from . import timetable
+
+    out: list[dict[str, Any]] = []
+    cover = [s for s in timetable.needing_cover(conn) if user_id is None or s["user_id"] == user_id]
+    if cover:
+        n = len(cover)
+        out.append(
+            {
+                "key": "needs-cover",
+                "text": f"{n} session{'s' if n != 1 else ''} need{'s' if n == 1 else ''} cover",
+                "count": n,
+                "level": "urgent" if cover[0]["start_utc"] < _utc(datetime.now(UTC) + timedelta(days=2)) else "normal",
+                "link": f"{base_path}/sessions/{cover[0]['id']}",
+            }
+        )
+    if role == "owner":
+        skipped = len(timetable.listing(conn)["skipped"])
+        if skipped:
+            out.append(
+                {
+                    "key": "timetable-skipped",
+                    "text": f"{skipped} timetable session{'s' if skipped != 1 else ''} couldn't be made",
+                    "count": skipped,
+                    "level": "normal",
+                    "link": f"{base_path}/availability/timetable",
+                }
+            )
+    return out

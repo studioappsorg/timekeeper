@@ -84,6 +84,11 @@ DEFAULTS: dict[str, dict[str, tuple[str, str]]] = {
             "Hello {customer_name},\n\nThis booking is cancelled:\n\n{title} with {with}\n{date}\n{time} ({time_zone})"
             "\n\n{reason}\n\n{organisation}",
         ),
+        "teacher_changed": (
+            "Change of teacher: {title} on {date}",
+            "Hello {customer_name},\n\n{with} is now taking your {title}. Everything else stays the same.\n\n{date}"
+            "\n{time} ({time_zone})\n{where}\n\nCan't come now? {manage_link}\n\n{organisation}",
+        ),
         "reminder": (
             "Reminder: {title}, {date} at {time}",
             "Hello {customer_name},\n\nA reminder of your booking.\n\n{title} with {with}\n{date}\n{time} ({time_zone})"

@@ -114,6 +114,9 @@ class NewSession:
     """Places; the group's number if not given, but never more than the room holds."""
     note: str = ""
     actor: str = ""
+    timetable_id: str | None = None
+    occurs_on: str | None = None
+    """Made from the timetable: its row, and the date (in the business's zone) it was made for."""
 
 
 def create(conn: sqlite3.Connection, request: NewSession) -> str:
@@ -129,8 +132,8 @@ def create(conn: sqlite3.Connection, request: NewSession) -> str:
             stamp = now()
             conn.execute(
                 "INSERT INTO group_sessions (id, type_id, user_id, room_id, title, start_utc, end_utc, capacity,"
-                " location_kind, location_value, note, created_by, created_at, updated_at)"
-                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                " location_kind, location_value, note, created_by, timetable_id, occurs_on, created_at, updated_at)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (
                     session_id,
                     kind["id"],
@@ -144,6 +147,8 @@ def create(conn: sqlite3.Connection, request: NewSession) -> str:
                     bookings.location_for(conn, kind, None),
                     request.note.strip()[:2000],
                     request.actor,
+                    request.timetable_id,
+                    request.occurs_on,
                     stamp,
                     stamp,
                 ),
@@ -194,7 +199,7 @@ def change(conn: sqlite3.Connection, session_id: str, request: SessionChange) ->
             moved = utc_text(start) != session["start_utc"]
             conn.execute(
                 "UPDATE group_sessions SET start_utc = ?, end_utc = ?, user_id = ?, room_id = ?, capacity = ?,"
-                " note = ?, sequence = sequence + ?, updated_at = ? WHERE id = ?",
+                " note = ?, sequence = sequence + ?, changed = changed OR ?, updated_at = ? WHERE id = ?",
                 (
                     utc_text(start),
                     utc_text(start + length),
@@ -203,6 +208,12 @@ def change(conn: sqlite3.Connection, session_id: str, request: SessionChange) ->
                     capacity,
                     session["note"] if request.note is None else request.note.strip()[:2000],
                     int(moved or user_id != session["user_id"]),
+                    int(
+                        moved
+                        or user_id != session["user_id"]
+                        or room_id != session["room_id"]
+                        or capacity != session["capacity"]
+                    ),
                     now(),
                     session_id,
                 ),
@@ -227,11 +238,13 @@ def change(conn: sqlite3.Connection, session_id: str, request: SessionChange) ->
                 if v is not None
             }
             audit.record(conn, request.actor, "session.changed", session_id, **changes)
-            if moved:
+            # A new time is a move; a new person running it (cover) gets its own email.
+            what: events.Event | None = (
+                "rescheduled" if moved else "teacher_changed" if user_id != session["user_id"] else None
+            )
+            if what:
                 for place in places:
-                    events.booking_changed(
-                        conn, place["id"], "rescheduled", by=request.actor, notify_customer=request.notify
-                    )
+                    events.booking_changed(conn, place["id"], what, by=request.actor, notify_customer=request.notify)
             return {"over": max(0, len(places) - capacity)}
     except sqlite3.IntegrityError as error:
         raise _clash(error) from None
@@ -349,7 +362,10 @@ def add_place(conn: sqlite3.Connection, request: NewPlace, moment: datetime | No
 
 SESSION_SQL = (
     "SELECT s.*, u.name AS user_name, t.colour AS colour, t.slug AS type_slug, r.name AS room_name,"
-    f" (SELECT COUNT(*) FROM bookings b WHERE b.session_id = s.id AND b.{HOLDS_PLACE}) AS booked"
+    f" (SELECT COUNT(*) FROM bookings b WHERE b.session_id = s.id AND b.{HOLDS_PLACE}) AS booked,"
+    # Whoever runs it is away (leave, a holiday or a block) or switched off: someone needs to cover.
+    " (u.active = 0 OR EXISTS (SELECT 1 FROM blocks k WHERE k.user_id = s.user_id"
+    "   AND k.start_utc < s.end_utc AND k.end_utc > s.start_utc)) AS needs_cover"
     " FROM group_sessions s JOIN users u ON u.id = s.user_id"
     " LEFT JOIN booking_types t ON t.id = s.type_id LEFT JOIN rooms r ON r.id = s.room_id"
 )
@@ -361,12 +377,16 @@ def serialise(row: sqlite3.Row) -> dict[str, Any]:
         for k in (
             "id", "type_id", "user_id", "room_id", "title", "start_utc", "end_utc", "capacity", "status",
             "location_kind", "location_value", "note", "cancel_reason", "created_by", "created_at", "updated_at",
+            "timetable_id", "occurs_on",
         )
     }  # fmt: skip
+    out["changed"] = bool(row["changed"])
     keys = row.keys()
     for extra in ("user_name", "colour", "type_slug", "room_name", "booked"):
         if extra in keys:
             out[extra] = row[extra]
+    if "needs_cover" in keys:
+        out["needs_cover"] = bool(row["needs_cover"]) and row["status"] == "scheduled"
     if "booked" in out:
         out["places_left"] = max(0, out["capacity"] - out["booked"])
     return out

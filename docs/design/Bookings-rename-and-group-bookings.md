@@ -206,6 +206,8 @@ bookings        + session_id      (NULL for appointments)
 - **Places can never go over capacity.** Same method as double-booking today: `BEGIN IMMEDIATE`,
   count confirmed places, insert; and a trigger that refuses an insert past capacity unless the
   row is marked `over` by staff.
+- Timetable rows live in `timetable`; a date the worker couldn't make is kept in `timetable_skips`
+  so it's shown once, not retried every few seconds.
 - **Sessions are made ahead, not on the fly.** The worker keeps sessions made up to each type's
   booking window from the timetable. A session is a real row, so cover, moving one week, or
   cancelling one week is just editing that row. Bank holidays and leave: a session on a date the
@@ -253,7 +255,7 @@ Monday" stays 6:00 am across daylight saving changes.
 |---|---|
 | **0.17.0** ✓ | Rename to Bookings (§2). Folder move, old variables and addresses still work. Catalog and studio-checks entries |
 | **0.18.0** G1 ✓ | Class booking types, rooms, one-off sessions made by hand, places with capacity check and trigger, week view counts, session popup (People, Details, History) |
-| **0.19.0** G2 | Timetable, sessions made ahead by the worker, cover, cancelling and moving one session, timetable changes, "Needs cover" |
+| **0.19.0** G2 ✓ | Timetable, sessions made ahead by the worker, cover, cancelling and moving one session, timetable changes, "Needs cover" |
 | **0.20.0** G3 | Public Classes tab and per-class page, embed, booking a place, manage link, class emails |
 | **0.21.0** G4 | Waitlist (auto move in, offers), cancel window and late cancels, roll call, no-shows |
 | **0.22.0** G5 | Classes taught report and CSV, hub events and actions, REST endpoints, docs and help, How To panels |

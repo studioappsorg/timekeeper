@@ -57,6 +57,7 @@ function Detail({ s, reload }: { s: GroupSession; reload: () => void }) {
         intro={`${formatDay(dateIn(s.start_utc, zone))}, ${formatTime(s.start_utc, zone, hours)} – ${formatTime(s.end_utc, zone, hours)}${where ? ` · ${where}` : ''}`}
         actions={(
           <>
+            {live && s.needs_cover && <span class="badge badge--big badge--cancelled">Needs cover</span>}
             {live
               ? <span class={`badge badge--big${s.booked >= s.capacity ? ' badge--full' : ''}`}>{s.booked} / {s.capacity}</span>
               : <span class="badge badge--big badge--cancelled">Cancelled</span>}
@@ -97,6 +98,7 @@ function People({ s, zone, onChanged }: { s: GroupSession; zone: string; onChang
         </p>
       )}
       {s.note && <Notice>{s.note}</Notice>}
+      {s.needs_cover && s.status === 'scheduled' && <Notice tone="error">{s.user_name} is away then. Choose who covers it under Change; everyone booked is told.</Notice>}
       {places.length === 0 ? (
         <EmptyState title="Nobody yet"><p>Add someone who rang or walked in.</p></EmptyState>
       ) : (
@@ -209,7 +211,7 @@ function Change({ s, zone, onSaved }: { s: GroupSession; zone: string; onSaved: 
   const roomList = rooms.state === 'ready' ? rooms.data.data.filter((r) => r.active || r.id === s.room_id) : [];
   return (
     <form class="card form-card" onSubmit={onSubmit}>
-      <p class="muted">Changes this session only.</p>
+      <p class="muted">Changes this session only{s.timetable_id ? '; the timetable stays as it is' : ''}.</p>
       {error && <Notice tone="error">{error}</Notice>}
       {result && <Notice tone="success">{result}</Notice>}
       <div class="form-grid">
@@ -223,7 +225,9 @@ function Change({ s, zone, onSaved }: { s: GroupSession; zone: string; onSaved: 
         <Field label="Places" type="number" value={capacity} onValue={setCapacity} required />
       </div>
       <TextArea label="Note, just for your team" value={note} onValue={setNote} rows={2} />
-      {moved && s.booked > 0 && <Checkbox label={`Email the ${s.booked} booked about the new time`} checked={notify} onChecked={setNotify} />}
+      {(moved || userId !== s.user_id) && s.booked > 0 && (
+        <Checkbox label={`Email the ${s.booked} booked about the ${moved ? 'new time' : 'change of teacher'}`} checked={notify} onChecked={setNotify} />
+      )}
       <div class="actions"><Button type="submit" variant="primary" busy={busy}>Save</Button></div>
     </form>
   );

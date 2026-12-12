@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.19.0
+
+**Groups (G2): the timetable, and cover.**
+
+- **Availability → Timetable:** the weekly pattern group sessions are made from, a column per
+  day. **Add to the timetable** puts a class on one or several days, with who runs it, its room
+  and places, from a date and optionally until one. Times are in the business's time zone and
+  stay the same clock time across daylight saving.
+- **Sessions are made ahead**, as far as each group can be booked, by the worker (and straight
+  away when the timetable changes). Each is a real session: changing one week changes that week
+  only.
+- **Changing an entry** asks about sessions already made: *change them too* (booked ones, and
+  ones changed by hand, stay as they are and are listed to check) or *only new ones*. **Stop or
+  remove** ends it after a date or removes it; booked sessions stay.
+- **A date it can't make** (the person or room already booked) is shown once on the Timetable
+  tab with **Try again**, and on StudioHub's home.
+- **Cover:** a session whose teacher is on leave or switched off says **Needs cover** (in the
+  week, the session and StudioHub's home). Choosing someone else under Change sends everyone
+  booked a new *Change of teacher* email, which can be reworded in Settings → Messages.
+- **Coming up** on the left shows a session once, with how many are coming.
+
 ## 0.18.0
 
 **Groups (G1):** classes, workshops and tours, where several people book the same session.
