@@ -83,6 +83,20 @@ number of places in each session and, if you like, a waiting list (coming in a l
 - **Change** on a session changes that session only: its time, who runs it (cover), its room or
   its places. Everyone booked moves with it, and is emailed if the time changes.
 - **Cancel session** cancels every place in it and emails everyone, with your reason.
+- **The timetable** (Availability → Timetable) is the weekly pattern sessions are made from:
+  "Vinyasa, Mondays 6:00 am, Alex, Main studio". **Add to the timetable** can put a class on
+  several days at once, from a date and until one if you like. Sessions are made ahead, as far as
+  the group can be booked, and keep their clock time across daylight saving. Times are in the
+  business's time zone (Settings → Business).
+- **Changing a timetable entry** asks what to do with sessions already made: change them too
+  (any that people have booked, or that you changed by hand, stay as they are and are listed so
+  you can check them), or leave them and change only new ones. **Stop or remove** ends it after a
+  date, or takes it off altogether; booked sessions stay.
+- **Cover.** If whoever runs a session is on leave or switched off, the session says **Needs
+  cover**, in the week and on the home screen. Open it, choose someone else under **Change**, and
+  everyone booked gets a *Change of teacher* email (you can untick it). If the timetable can't
+  make a session because the person or room is already booked, it says so on the Timetable tab,
+  with **Try again**.
 - **Rooms** (Settings → Rooms) are optional: where groups meet and how many each holds. A room has
   one session at a time, and a session never has more places than its room holds.
 

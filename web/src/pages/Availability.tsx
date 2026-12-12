@@ -17,6 +17,7 @@ import { ask, FormBox } from '../box';
 import { CalendarSources, Feed } from '../calendars';
 import { TimeInput } from '../pickers';
 import { usePath } from '../router';
+import { TimetableTab } from './Timetable';
 import { useIsOwner, useSession } from '../session';
 import { formatDay, minutesToText, textToMinutes, WEEKDAYS } from '../time';
 import { Button, Checkbox, describe, Field, Loading, Notice, PageHeader, Select, useLoad, UserError, useSubmit } from '../ui';
@@ -51,6 +52,7 @@ export function Availability() {
   const section = { data: data.data, query, reload };
   const tabs: Tab[] = [
     ['/availability', 'Weekly hours', () => <Schedules {...section} />],
+    ['/availability/timetable', 'Timetable', () => <TimetableTab />],
     ['/availability/time-off', 'Time off', () => <TimeOff {...section} />],
     ['/availability/dates', 'Different days', () => <Overrides {...section} />],
     ['/availability/limit', 'Daily limit', () => <DailyCap {...section} />],

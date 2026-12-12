@@ -76,9 +76,12 @@ def handle(conn: sqlite3.Connection, ctx: notify.Context, item: sqlite3.Row, tra
 
 def periodic(conn: sqlite3.Connection, settings: Settings, account: str, transport: Any) -> dict[str, int]:
     """Work that runs on a timer rather than from the outbox: reading connected calendars."""
-    from . import calendars
+    from . import calendars, timetable
 
-    return {"calendars": calendars.refresh_due(conn, settings, transport)}
+    return {
+        "calendars": calendars.refresh_due(conn, settings, transport),
+        "sessions_made": timetable.fill_due(conn, f"{settings.data_dir}/{account}"),
+    }
 
 
 def run_once(settings: Settings, transport: Any = None) -> dict[str, dict[str, int]]:

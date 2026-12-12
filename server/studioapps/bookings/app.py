@@ -36,6 +36,7 @@ from .api import (
     rooms,
     sessions,
     system,
+    timetable,
     types,
     users,
 )
@@ -56,6 +57,7 @@ ROUTERS = (
     bookings,
     rooms,
     sessions,
+    timetable,
     customers,
     calendars,
     integrations,

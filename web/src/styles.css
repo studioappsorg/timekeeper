@@ -615,6 +615,7 @@ tr.is-off td { opacity: .6; }
 }
 .event--full .event__count { background: var(--type-colour); color: #fff; }
 .event--group span.event__count { color: inherit; }
+.event--cover { outline: 2px dashed var(--ui-danger); outline-offset: -2px; }
 .badge--full { background: var(--ui-accent); color: #fff; }
 .booking-list section + section { margin-top: 20px; }
 .booking-list__day { font-size: 15px; margin-bottom: 8px; }
@@ -758,3 +759,16 @@ tr.is-link:hover td { background: var(--ui-surface-hover); }
 .box-record__actions { justify-content: flex-start; margin-bottom: 14px; }
 
 .table--tight td { padding-top: 6px; padding-bottom: 6px; }
+
+/* The timetable: a column per weekday, each class a card in its colour. */
+.timetable__week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; margin-top: 12px; }
+.timetable__day { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.timetable__day h3 { margin: 0 0 2px; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--ui-muted); }
+.timetable__entry {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 1px; padding: 6px 8px; text-align: left;
+  border: 0; border-left: 3px solid var(--type-colour); border-radius: 6px; font: inherit; font-size: 12px; cursor: pointer;
+  background: color-mix(in srgb, var(--type-colour) 16%, var(--ui-surface)); color: var(--ui-text); min-width: 0;
+}
+.timetable__entry:disabled { cursor: default; }
+.timetable__entry > * { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.timetable__entry.is-off { opacity: .55; }

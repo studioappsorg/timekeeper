@@ -33,6 +33,10 @@ Errors follow RFC 9457 (`application/problem+json`): `type` ends with a short na
 | `PATCH /sessions/{id}` | Change this session only: `start`, `user_id`, `room_id` (`""` for none), `capacity`, `note`, `notify` |
 | `POST /sessions/{id}/cancel` | Cancel it and every place in it: `reason`, `notify` |
 | `POST /sessions/{id}/places` | Give someone a place: `customer {name, email}`, `over`, `notify`; `409 session-full` when full |
+| `GET /timetable` | The weekly timetable (business time zone), and dates it couldn't make |
+| `POST /timetable` | Owners: `type_id`, `user_id`, `weekdays [1–7]`, `start_min`, `starts_on`, optionally `room_id`, `capacity`, `ends_on` |
+| `PUT /timetable/{id}` | Change one, with `apply`: `future` (booked sessions listed in `to_check`) or `new` |
+| `POST /timetable/{id}/end` | `last_day`, or none to remove it |
 | `GET /rooms` | Rooms (`POST`, `PUT /rooms/{id}` and `DELETE` for owners) |
 | `GET /public/users/{person}/types/{type}/slots?start=&end=&tz=` | Free times (no key needed) |
 | `GET /customers?q=` | Customers |

@@ -22,9 +22,11 @@ from typing import Literal
 from . import outbox
 from .db import parse_utc
 
-Event = Literal["created", "requested", "approved", "declined", "rescheduled", "cancelled", "no_show"]
+Event = Literal[
+    "created", "requested", "approved", "declined", "rescheduled", "cancelled", "no_show", "teacher_changed"
+]
 
-CUSTOMER_EVENTS = {"created", "requested", "approved", "declined", "rescheduled", "cancelled"}
+CUSTOMER_EVENTS = {"created", "requested", "approved", "declined", "rescheduled", "cancelled", "teacher_changed"}
 TEAM_EVENTS = {"created", "requested", "rescheduled", "cancelled"}
 
 
