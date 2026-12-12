@@ -68,6 +68,27 @@ time, mark that they **didn't come**.
 **New booking** books for someone who rang or walked in. *Choose any time* books outside your
 published hours; nothing can ever be booked on top of another booking.
 
+## Groups
+
+A booking type can be **a place in a group** instead of an appointment: a class, workshop or tour
+that several people come to at once. Choose it at the top of a new booking type. A group has a
+number of places in each session and, if you like, a waiting list (coming in a later release).
+
+- **Sessions.** Each date and time a group runs is a session. Press **New session** on the home
+  screen, pick the group, the day and time, who runs it, the room and the number of places.
+  Sessions show in the week as one block with how many are booked (14/20).
+- **Open a session** to see who's booked, **Add someone** who rang or walked in, cancel a place,
+  or after it starts, mark who **didn't come**. When it's full, staff can still add someone
+  *over the limit*, on purpose; customers never can.
+- **Change** on a session changes that session only: its time, who runs it (cover), its room or
+  its places. Everyone booked moves with it, and is emailed if the time changes.
+- **Cancel session** cancels every place in it and emails everyone, with your reason.
+- **Rooms** (Settings → Rooms) are optional: where groups meet and how many each holds. A room has
+  one session at a time, and a session never has more places than its room holds.
+
+A session takes the time of whoever runs it, so nobody can book an appointment with them then.
+Places in a session don't take anyone's time.
+
 ## Customers
 
 Everyone who has booked, found by name, email or phone. Customers never need an account; they're

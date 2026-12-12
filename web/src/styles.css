@@ -576,6 +576,10 @@ tr.is-off td { opacity: .6; }
 .segmented { display: inline-flex; border: 1px solid var(--ui-input-border); border-radius: 9px; overflow: hidden; }
 .segmented button { border: 0; background: var(--ui-surface); padding: 8px 14px; font-weight: 600; cursor: pointer; color: var(--ui-muted); }
 .segmented button.is-active { background: var(--ui-accent-soft); color: var(--ui-accent-text); }
+.segmented--wide { display: flex; }
+.segmented--wide button { flex: 1; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; padding: 10px 14px; }
+.segmented--wide button + button { border-left: 1px solid var(--ui-input-border); }
+.segmented--wide small { font-weight: 400; color: var(--ui-muted); }
 .approvals { margin-bottom: 16px; border-color: var(--ui-accent); }
 .week-view {
   display: grid; grid-template-columns: 56px repeat(7, minmax(0, 1fr)); background: var(--ui-surface);
@@ -601,6 +605,17 @@ tr.is-off td { opacity: .6; }
 .event span { color: var(--ui-label); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .event--pending { border-left-style: dashed; opacity: .85; }
 .event--no_show { opacity: .5; text-decoration: line-through; }
+/* A group session: one block with how many are booked. Striped, so it reads as many people. */
+.event--group {
+  background-image: repeating-linear-gradient(135deg, transparent 0 8px, color-mix(in srgb, var(--type-colour) 10%, transparent) 8px 16px);
+}
+.event__count {
+  display: inline-block; margin-right: 4px; padding: 0 5px; border-radius: 8px; font-size: .85em; font-weight: 600;
+  background: color-mix(in srgb, var(--type-colour) 18%, transparent);
+}
+.event--full .event__count { background: var(--type-colour); color: #fff; }
+.event--group span.event__count { color: inherit; }
+.badge--full { background: var(--ui-accent); color: #fff; }
 .booking-list section + section { margin-top: 20px; }
 .booking-list__day { font-size: 15px; margin-bottom: 8px; }
 .booking-list__time { width: 140px; font-variant-numeric: tabular-nums; font-weight: 600; }
@@ -621,6 +636,7 @@ tr.is-link:hover td { background: var(--ui-surface-hover); }
 .message-editor { width: 100%; }
 .message-preview { white-space: pre-wrap; font: inherit; margin: 0; }
 .event--short span { display: none; }
+.event--short.event--group strong::after { content: ''; }
 .help-answer { margin-top: 10px; } details.card summary { cursor: pointer; }
 .steps .step__head { cursor: default; }
 
@@ -740,3 +756,5 @@ tr.is-link:hover td { background: var(--ui-surface-hover); }
 .box-record .ui-modal__body { padding-top: 4px; }
 .box-record .crumbs { display: none; }
 .box-record__actions { justify-content: flex-start; margin-bottom: 14px; }
+
+.table--tight td { padding-top: 6px; padding-bottom: 6px; }

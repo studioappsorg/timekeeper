@@ -87,7 +87,8 @@ def _user(conn: sqlite3.Connection, slug: str) -> sqlite3.Row:
 
 def _type(conn: sqlite3.Connection, user: sqlite3.Row, slug: str) -> sqlite3.Row:
     row = conn.execute(
-        "SELECT * FROM booking_types WHERE user_id = ? AND slug = ? AND active = 1", (user["id"], slug)
+        "SELECT * FROM booking_types WHERE user_id = ? AND slug = ? AND active = 1 AND kind = 'appointment'",
+        (user["id"], slug),
     ).fetchone()
     if row is None:
         raise ProblemError(404, "not-found", "We couldn't find that booking type", "It may have been removed.")
@@ -97,7 +98,8 @@ def _type(conn: sqlite3.Connection, user: sqlite3.Row, slug: str) -> sqlite3.Row
 
 def _listed(conn: sqlite3.Connection, user_id: str) -> list[dict[str, Any]]:
     rows = conn.execute(
-        "SELECT * FROM booking_types WHERE user_id = ? AND active = 1 AND hidden = 0 ORDER BY position, created_at",
+        "SELECT * FROM booking_types WHERE user_id = ? AND active = 1 AND hidden = 0 AND kind = 'appointment'"
+        " ORDER BY position, created_at",
         (user_id,),
     )
     return [_public_type(r) for r in rows]

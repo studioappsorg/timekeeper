@@ -17,13 +17,14 @@ from __future__ import annotations
 
 import json
 import sqlite3
+from datetime import UTC, datetime
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Response
 from pydantic import Field, field_validator, model_validator
 
 from .. import audit, people
-from ..db import now, transaction
+from ..db import now, transaction, utc_text
 from ..deps import Db, Person, UserPrincipal
 from ..errors import ProblemError, not_found
 from ..ids import new_id
@@ -79,6 +80,12 @@ class TypeIn(Strict):
     change_notice: Annotated[int, Field(ge=0, le=60 * 24 * 30)] = 1440
     active: bool = True
     hidden: bool = False
+    kind: Literal["appointment", "group"] = "appointment"
+    """A one-to-one appointment, or a group: many people book places in the same session."""
+    capacity: Annotated[int, Field(ge=1, le=1000)] = 10
+    """Groups: places in each session, unless a session or its room says fewer."""
+    waitlist: bool = True
+    """Groups: people can wait for a place when a session is full."""
 
     @field_validator("form_link")
     @classmethod
@@ -96,6 +103,11 @@ class TypeIn(Strict):
             raise ValueError("Give the address for in-person appointments")
         if self.location_kind == "phone" and self.phone_direction == "they_call" and not self.location_value.strip():
             raise ValueError("Give the number customers should call")
+        if self.kind == "group":
+            # Everyone in a session comes at the same time, for the same length, and needs no approval.
+            self.durations, self.requires_approval, self.allow_reschedule = [], False, False
+            if self.location_kind == "ask":
+                raise ValueError("A group meets in one place: give the address, phone number or meeting link")
         ids = [q.id for q in self.questions]
         if len(ids) != len(set(ids)):
             raise ValueError("Each question needs its own id")
@@ -130,9 +142,12 @@ COLUMNS = [
     "change_notice",
     "active",
     "hidden",
+    "kind",
+    "capacity",
+    "waitlist",
 ]
 JSON_COLUMNS = {"durations", "questions", "reminders"}
-BOOL_COLUMNS = {"requires_approval", "newsletter", "allow_cancel", "allow_reschedule", "active", "hidden"}
+BOOL_COLUMNS = {"requires_approval", "newsletter", "allow_cancel", "allow_reschedule", "active", "hidden", "waitlist"}
 
 
 def serialise(row: sqlite3.Row) -> dict[str, Any]:
@@ -233,6 +248,24 @@ def put_type(type_id: str, body: TypeIn, conn: Db, person: UserPrincipal) -> dic
     row = get_type(conn, type_id)
     _may_edit(person, row)
     with transaction(conn):
+        if body.kind != row["kind"]:
+            soon = utc_text(datetime.now(UTC))
+            busy = (
+                conn.execute(
+                    "SELECT 1 FROM bookings WHERE type_id = ? AND session_id IS NULL"
+                    " AND status IN ('pending', 'confirmed') AND end_utc > ? LIMIT 1",
+                    (type_id, soon),
+                ).fetchone()
+                if body.kind == "group"
+                else conn.execute(
+                    "SELECT 1 FROM group_sessions WHERE type_id = ? AND status = 'scheduled' AND end_utc > ? LIMIT 1",
+                    (type_id, soon),
+                ).fetchone()
+            )
+            if busy:
+                what = "appointments" if body.kind == "group" else "sessions"
+                hint = "Make a new booking type instead, or a copy of this one."
+                raise ProblemError(409, "kind-in-use", f"It has upcoming {what}", hint)
         values = _values(conn, body, row["user_id"], type_id)
         conn.execute(
             f"UPDATE booking_types SET {', '.join(f'{c} = ?' for c in COLUMNS)}, updated_at = ? WHERE id = ?",

@@ -179,7 +179,16 @@ def feed(name: str, request: Request, conn: Db, account: Account) -> Response:
     rows = conn.execute(
         "SELECT b.*, c.name AS customer_name, u.name AS user_name FROM bookings b"
         " JOIN customers c ON c.id = b.customer_id JOIN users u ON u.id = b.user_id"
-        f" WHERE b.status IN ('confirmed', 'pending') AND b.start_utc >= ? AND b.start_utc < ?{where}",
+        f" WHERE b.status IN ('confirmed', 'pending') AND b.session_id IS NULL"
+        f" AND b.start_utc >= ? AND b.start_utc < ?{where}",
+        [lo, hi, *args],
+    ).fetchall()
+    # Group sessions: one event each, with how many are booked (not one per person).
+    groups = conn.execute(
+        "SELECT s.*, u.name AS user_name, (SELECT COUNT(*) FROM bookings p WHERE p.session_id = s.id"
+        " AND p.status NOT IN ('cancelled', 'declined')) AS booked FROM group_sessions s"
+        " JOIN users u ON u.id = s.user_id"
+        f" WHERE s.status = 'scheduled' AND s.start_utc >= ? AND s.start_utc < ?{where.replace('b.', 's.')}",
         [lo, hi, *args],
     ).fetchall()
     base = request.app.state.settings.public_url(account)
@@ -193,6 +202,16 @@ def feed(name: str, request: Request, conn: Db, account: Account) -> Response:
             url=f"{base}/bookings/{r['id']}",
         )
         for r in rows
+    ]
+    events += [
+        ics.from_booking(
+            {**dict(r), "status": "confirmed"},
+            domain=domain,
+            summary=f"{r['title']} ({r['booked']}/{r['capacity']})",
+            description=f"With {r['user_name']}\n{base}/sessions/{r['id']}",
+            url=f"{base}/sessions/{r['id']}",
+        )
+        for r in groups
     ]
     return Response(
         ics.calendar(events, name=title, method=None),

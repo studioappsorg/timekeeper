@@ -20,6 +20,7 @@ import { EmailTab, SendingProblems } from '../settings/Email';
 import { IntegrationsTab } from '../settings/Integrations';
 import { MessagesTab } from '../settings/Messages';
 import { OrganisationTab } from '../settings/Organisation';
+import { RoomsTab } from '../settings/Rooms';
 import { SecurityTab } from '../settings/Security';
 import { TeamTab } from '../settings/Team';
 import { PageHeader, useLoad } from '../ui';
@@ -37,6 +38,7 @@ export function SettingsPage() {
     ...when(HUB, '/settings/you', 'You', () => <You />),
     ...when(!HUB, '/settings/team', 'Team', () => <TeamTab />),
     ...when(true, '/settings/booking-page', 'Booking page', () => <BookingPageTab />),
+    ...when(owner, '/settings/rooms', 'Rooms', () => <RoomsTab />),
     ...when(owner && !HUB, '/settings/email', 'Email', () => <EmailTab />),
     ...when(owner && unsent, '/settings/unsent', 'Not sent', () => <SendingProblems />),
     ...when(owner, '/settings/messages', 'Messages', () => <MessagesTab />),

@@ -63,7 +63,8 @@ function Detail({ b, reload }: { b: Booking; reload: () => void }) {
             {past && (b.status === 'confirmed' || b.status === 'no_show') && (
               <Button onClick={() => act('no-show', { no_show: b.status !== 'no_show' })}>{b.status === 'no_show' ? 'They did come' : "They didn't come"}</Button>
             )}
-            {active && <Button onClick={() => setBox('move')}>Move</Button>}
+            {b.session_id && <Link class="btn" href={`/sessions/${b.session_id}`}>Open the session</Link>}
+            {active && !b.session_id && <Button onClick={() => setBox('move')}>Move</Button>}
             {active && <Button variant="danger" onClick={() => setBox('cancel')}>Cancel booking</Button>}
           </>
         )}
@@ -101,7 +102,7 @@ function Facts({ b, hours }: { b: Booking; hours: Hours }) {
         )}
       </section>
       <section class="card">
-        <h2 class="card__title">Appointment</h2>
+        <h2 class="card__title">{b.session_id ? 'Place in a group' : 'Appointment'}</h2>
         <dl class="facts">
           <div><dt>With</dt><dd>{b.user_name}</dd></div>
           <div><dt>How</dt><dd>{LOCATION[b.location_kind]}</dd></div>

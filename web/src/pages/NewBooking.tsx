@@ -41,7 +41,7 @@ export function NewBooking({ onClose }: { onClose: () => void }) {
   const [notify, setNotify] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const active = types.state === 'ready' ? types.data.data.filter((t) => t.active) : [];
+  const active = types.state === 'ready' ? types.data.data.filter((t) => t.active && t.kind !== 'group') : [];
   const kind = active.find((t) => t.id === typeId) ?? active[0];
 
   useEffect(() => {

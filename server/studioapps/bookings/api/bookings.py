@@ -22,7 +22,7 @@ from zoneinfo import ZoneInfo
 from fastapi import APIRouter, Query
 from pydantic import EmailStr, Field
 
-from .. import audit, availability, bookings, engine, search
+from .. import audit, availability, bookings, engine, search, sessions
 from ..db import now, parse_utc, transaction, utc_text
 from ..deps import Db, Person, UserPrincipal
 from ..errors import ProblemError
@@ -53,10 +53,14 @@ def list_bookings(
     q: Annotated[str | None, Query(max_length=100)] = None,
     order: Literal["asc", "desc"] = "asc",
     limit: Annotated[int, Query(ge=1, le=1000)] = 500,
+    places: bool = False,
 ) -> dict[str, Any]:
     """Bookings starting between `start` and `end` (UTC, defaults to the next 30 days). Owners
-    see everyone's unless `user_id` is given; others see their own."""
+    see everyone's unless `user_id` is given; others see their own. Places in group sessions are
+    left out (see /sessions) unless `places` is set or a customer's bookings are asked for."""
     where, args = [], []
+    if not places and not customer_id:
+        where.append("b.session_id IS NULL")
     if start or not customer_id:
         where.append("b.end_utc > ?")
         args.append(utc_text(start or datetime.now(UTC)))
@@ -277,6 +281,11 @@ class ReassignIn(Strict):
     to_user: str
 
 
+def _is_place(conn: sqlite3.Connection, booking_id: str) -> bool:
+    row = conn.execute("SELECT session_id FROM bookings WHERE id = ?", (booking_id,)).fetchone()
+    return bool(row and row["session_id"])
+
+
 @router.post("/reassign", summary="Move someone's upcoming bookings to someone else")
 def reassign(body: ReassignIn, conn: Db, person: UserPrincipal) -> dict[str, Any]:
     """For when someone leaves. Each booking keeps its time; any that would overlap one of the
@@ -292,6 +301,16 @@ def reassign(body: ReassignIn, conn: Db, person: UserPrincipal) -> dict[str, Any
         (body.from_user, utc_text(datetime.now(UTC))),
     ).fetchall()
     moved, not_moved = [], []
+    for found in conn.execute(
+        "SELECT id FROM group_sessions WHERE user_id = ? AND status = 'scheduled' AND start_utc > ? ORDER BY start_utc",
+        (body.from_user, utc_text(datetime.now(UTC))),
+    ).fetchall():
+        try:
+            sessions.change(conn, found["id"], sessions.SessionChange(user_id=body.to_user, actor=person.actor))
+            moved.append(found["id"])
+        except ProblemError:
+            not_moved.append(found["id"])
+    upcoming = [row for row in upcoming if not _is_place(conn, row["id"])]
     for row in upcoming:
         try:
             bookings.reschedule(

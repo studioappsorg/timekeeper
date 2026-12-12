@@ -121,7 +121,7 @@ def check_answers(kind: sqlite3.Row, answers: dict[str, Any], *, strict: bool = 
     return checked
 
 
-def _location(conn: sqlite3.Connection, kind: sqlite3.Row, given: str | None) -> str:
+def location_for(conn: sqlite3.Connection, kind: sqlite3.Row, given: str | None) -> str:
     if kind["location_kind"] == "jitsi":
         base = (store.get(conn, "jitsi", {}) or {}).get("base_url") or JITSI_DEFAULT
         room = "".join(ch for ch in kind["name"].title() if ch.isalnum())[:30] or "Meeting"
@@ -155,6 +155,10 @@ def create(
             kind = conn.execute("SELECT * FROM booking_types WHERE id = ?", (request.type_id,)).fetchone()
             if kind is None:
                 raise not_found("Booking type", request.type_id)
+            if kind["kind"] == "group":
+                raise ProblemError(
+                    422, "is-a-group", "That's a group", "Give someone a place in one of its sessions instead."
+                )
             user = conn.execute("SELECT * FROM users WHERE id = ?", (kind["user_id"],)).fetchone()
             if request.actor == "customer" and (not kind["active"] or not user["active"]):
                 raise ProblemError(410, "not-bookable", "This can't be booked at the moment", None)
@@ -185,7 +189,7 @@ def create(
                     kind["buffer_after"],
                     "pending" if pending else "confirmed",
                     kind["location_kind"],
-                    _location(conn, kind, request.location_value),
+                    location_for(conn, kind, request.location_value),
                     request.customer_tz,
                     json.dumps(answers),
                     request.staff_notes,
@@ -245,6 +249,8 @@ def customer_may_change(conn: sqlite3.Connection, booking: sqlite3.Row, what: st
     kind = conn.execute("SELECT * FROM booking_types WHERE id = ?", (booking["type_id"],)).fetchone()
     if kind is None:
         return "Please contact us to change this booking."
+    if booking["session_id"] and what == "reschedule":
+        return "A place in a group can't be moved; cancel it and book another session."
     if not kind[f"allow_{what}"]:
         action = "cancellation" if what == "cancel" else "rescheduling"
         return f"Online {action} isn't available for this booking; please contact us."
@@ -274,6 +280,10 @@ def reschedule(
             booking = get(conn, booking_id)
             if booking["status"] not in ACTIVE:
                 raise ProblemError(409, "not-active", "Only upcoming bookings can be moved", None)
+            if booking["session_id"]:
+                raise ProblemError(
+                    409, "in-a-session", "A place moves with its session", "Move the session, or cancel this place."
+                )
             if actor == "customer":
                 why = customer_may_change(conn, booking, "reschedule", moment)
                 if why:
@@ -389,6 +399,8 @@ def serialise(row: sqlite3.Row) -> dict[str, Any]:
     }  # fmt: skip
     out["answers"] = json.loads(row["answers"])
     out["newsletter"] = bool(row["newsletter"])
+    out["session_id"] = row["session_id"]
+    out["over"] = bool(row["over"])
     for extra in ("user_name", "user_tz", "customer_name", "customer_email", "customer_phone", "colour", "type_slug"):
         if extra in keys:
             out[extra] = row[extra]

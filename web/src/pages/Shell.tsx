@@ -26,6 +26,7 @@ import { Types } from './Types';
 import { Welcome } from './Welcome';
 import { Help } from './Help';
 import { NotFound } from './NotFound';
+import { SessionDetail } from './SessionDetail';
 import { SettingsPage } from './Settings';
 
 type Params = Record<string, string>;
@@ -35,6 +36,8 @@ const ROUTES: Array<[string, (p: Params) => JSX.Element]> = [
   ['/', () => <Bookings key="bookings" />],
   ['/bookings', () => <Bookings key="bookings" />],
   ['/bookings/new', () => <Bookings key="bookings" adding />],
+  ['/sessions', () => <Bookings key="bookings" />],
+  ['/sessions/new', () => <Bookings key="bookings" addingSession />],
   ['/customers', () => <Customers />],
   ['/account', () => <Account />],
   ['/account/:tab', () => <Account />],
@@ -52,6 +55,8 @@ const ROUTES: Array<[string, (p: Params) => JSX.Element]> = [
 function opened(path: string): Opened | null {
   const booking = recordPath(path, '/bookings');
   if (booking) return { key: `b/${booking.id}`, behind: '/bookings', show: () => <BookingDetail id={booking.id} /> };
+  const session = recordPath(path, '/sessions');
+  if (session) return { key: `s/${session.id}`, behind: '/bookings', show: () => <SessionDetail id={session.id} /> };
   const customer = recordPath(path, '/customers');
   if (customer) return { key: `c/${customer.id}`, behind: '/customers', show: () => <CustomerDetail id={customer.id} /> };
   return null;

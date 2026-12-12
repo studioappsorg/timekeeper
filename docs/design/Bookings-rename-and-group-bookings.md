@@ -187,7 +187,7 @@ rooms           id, name, capacity, position, active
 timetable       id, type_id, user_id, room_id, weekday, start_min, duration,
                 capacity (NULL: the type's), starts_on, ends_on (NULL: no end), active
 
-sessions        id, type_id, timetable_id (NULL: one-off), user_id, room_id,
+group_sessions  id, type_id, timetable_id (NULL: one-off), user_id, room_id,
                 start_utc, end_utc, capacity, status 'scheduled'|'cancelled',
                 changed 0/1 (edited away from its timetable row), note, created_at, updated_at
 
@@ -196,6 +196,7 @@ bookings        + session_id      (NULL for appointments)
                 + wait_position, offer_expires_utc, credit_ref
 ```
 
+- The table is `group_sessions`, since `sessions` already holds sign-in sessions.
 - A class place **is a row in `bookings`** with a `session_id`. Customers, answers, manage links,
   emails, the outbox, webhooks, the audit log and the hub actions all keep working, because they
   already work on bookings.
@@ -250,8 +251,8 @@ Monday" stays 6:00 am across daylight saving changes.
 
 | Version | Delivers |
 |---|---|
-| **0.17.0** | Rename to Bookings (§2). Folder move, old variables and addresses still work. Catalog and studio-checks entries |
-| **0.18.0** G1 | Class booking types, rooms, one-off sessions made by hand, places with capacity check and trigger, week view counts, session popup (People, Details, History) |
+| **0.17.0** ✓ | Rename to Bookings (§2). Folder move, old variables and addresses still work. Catalog and studio-checks entries |
+| **0.18.0** G1 ✓ | Class booking types, rooms, one-off sessions made by hand, places with capacity check and trigger, week view counts, session popup (People, Details, History) |
 | **0.19.0** G2 | Timetable, sessions made ahead by the worker, cover, cancelling and moving one session, timetable changes, "Needs cover" |
 | **0.20.0** G3 | Public Classes tab and per-class page, embed, booking a place, manage link, class emails |
 | **0.21.0** G4 | Waitlist (auto move in, offers), cancel window and late cancels, roll call, no-shows |

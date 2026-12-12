@@ -124,6 +124,9 @@ def remove_user(user_id: str, conn: Db, person: OwnerPrincipal) -> Response:
     has_bookings = (
         conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='bookings'").fetchone()
         and conn.execute("SELECT 1 FROM bookings WHERE user_id = ? LIMIT 1", (user_id,)).fetchone()
+    ) or (
+        conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='group_sessions'").fetchone()
+        and conn.execute("SELECT 1 FROM group_sessions WHERE user_id = ? LIMIT 1", (user_id,)).fetchone()
     )
     if has_bookings:
         raise ProblemError(

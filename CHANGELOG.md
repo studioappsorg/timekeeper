@@ -1,5 +1,31 @@
 # Changelog
 
+## 0.18.0
+
+**Groups (G1):** classes, workshops and tours, where several people book the same session.
+
+- **A booking type can be a place in a group.** Choose it at the top of a new booking type. A
+  group has a number of places in each session and a waiting list switch (the waiting list itself
+  comes in 0.21.0). Groups have one length, need no approval and can't be rescheduled: a place
+  moves only with its session.
+- **Sessions:** **New session** on the home screen adds one, with who runs it, its room and its
+  places. The week and the list show each session once, with how many are booked (14/20).
+- **A session, in a box over the week:** who's booked, **Add someone**, cancel a place, mark who
+  didn't come, and **Change** (this session only: time, who runs it, room, places, a team note).
+  Everyone booked moves with it and is emailed about a new time. **Cancel session** cancels every
+  place and emails everyone.
+- **Never over the limit by accident.** Places are counted inside one write transaction, and a
+  trigger refuses one more than the session has. Staff can add someone *over the limit* on
+  purpose. Twenty people pressing Book on the last place get one place between them (tested).
+- **Rooms** (Settings → Rooms): where groups meet and how many each holds. One session in a room
+  at a time; never more places than the room holds.
+- **Time:** a session takes its team member's time, so no appointment can go on top of it, and
+  calendar feeds show it once with its count. Places take nobody's time.
+- **When someone leaves**, Move → With moves their sessions too.
+- `GET /bookings` leaves places out unless `places=true` (or a customer's bookings are asked for).
+  New: `/sessions`, `/sessions/{id}/places`, `/rooms`.
+- **Fixed:** the top bar still said Timekeeper.
+
 ## 0.17.0
 
 **Timekeeper is now called Bookings.** Every Studio app is named for what it does, and
