@@ -92,6 +92,8 @@ MANIFEST: dict[str, Any] = {
     # Scripts may call the API with one of the account's API keys.
     "api_paths": ["/api/v1/"],
     # Contract 2: StudioHub's Home (design §7): figures, things needing attention, activity.
+    # It loads the Demo module's sample business (demo.py).
+    "demo": {"format": 1},
     "stats": [{**s, "link": f"/{SLUG}{s['link']}"} for s in HOME_STATS],
     "attention": True,
     "search": True,
@@ -473,6 +475,38 @@ def studio_router(settings: Settings, keys: HubKeys) -> APIRouter:
             finally:
                 conn.close()
         return Response(status_code=204)
+
+    # The Demo module's sample business (demo.py; StudioHub README "Demo accounts").
+
+    @router.get("/accounts/{account}/demo", dependencies=signed)
+    def demo_status(account: str) -> dict[str, Any]:
+        from . import demo
+
+        conn = _open(settings, account)
+        try:
+            return {"empty": demo.is_empty(conn), "format": demo.FORMAT}
+        finally:
+            conn.close()
+
+    @router.post("/accounts/{account}/demo/load", dependencies=signed)
+    def demo_load(account: str, body: dict[str, Any]) -> dict[str, Any]:
+        """Writes the account's sample records in one go. Without `replace` the account must be empty."""
+        from . import demo
+
+        hub_ids = {str(k): str(v) for k, v in (body.get("people") or {}).items()}
+        conn = _open(settings, account)
+        try:
+            with transaction(conn):
+                if body.get("replace"):
+                    demo.clear(conn)
+                elif not demo.is_empty(conn):
+                    raise ProblemError(409, "not-empty", "This account already has bookings", None)
+                try:
+                    return demo.load(conn, body, hub_ids)
+                except (demo.DemoError, KeyError, TypeError, ValueError, sqlite3.IntegrityError) as exc:
+                    raise ProblemError(422, "bad-demo", "The sample data isn't valid", str(exc)) from exc
+        finally:
+            conn.close()
 
     @router.post("/accounts/{account}/sync", dependencies=signed)
     def sync(account: str) -> dict[str, Any]:
