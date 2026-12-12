@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.20.0
+
+**Groups (G3): customers book places themselves.**
+
+- **The class timetable** at `/book/classes`: each day's sessions in the customer's own time zone,
+  with who runs it, the room, the length and places left; filter by group, a week at a time.
+  One group's at `/book/classes/<group>`. Works on a phone.
+- **Book a place:** name, email, phone (optional) and the group's questions, and they're in, with
+  the same confirmation email, calendar file and private link as an appointment. Places are counted
+  again on booking: a full session says so, and the last place can only go once.
+- **Booking opens and closes** with the group's settings: sessions further ahead than it can be
+  booked aren't shown, and ones within its least notice show as closed.
+- **The private link** cancels a place (until the group's cancel time) and links to other times;
+  it never moves it.
+- **Links and embeds:** the main booking page lists classes; Settings → Booking page has the class
+  timetable's links and the code to show it, or one group's, on a website; Booking types copies a
+  group's class link.
+
 ## 0.19.0
 
 **Groups (G2): the timetable, and cover.**

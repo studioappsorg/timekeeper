@@ -304,6 +304,12 @@ def add_place(conn: sqlite3.Connection, request: NewPlace, moment: datetime | No
             customer = request.actor == "customer"
             if customer and (kind is None or not kind["active"]):
                 raise ProblemError(410, "not-bookable", "This can't be booked at the moment", None)
+            if customer and kind is not None:
+                ahead = parse_utc(session["start_utc"]) - moment
+                if ahead < timedelta(minutes=kind["min_notice"]):
+                    raise ProblemError(409, "too-late", "Booking for this session has closed", None)
+                if ahead > timedelta(days=kind["max_days_ahead"]):
+                    raise ProblemError(409, "too-early", "This session isn't open for booking yet", None)
             over = bool(request.over) and not customer
             count = taken(conn, session["id"])
             if count >= session["capacity"] and not over:

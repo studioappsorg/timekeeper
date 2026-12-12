@@ -100,6 +100,14 @@ number of places in each session and, if you like, a waiting list (coming in a l
 - **Rooms** (Settings → Rooms) are optional: where groups meet and how many each holds. A room has
   one session at a time, and a session never has more places than its room holds.
 
+**Customers book places themselves** on your class timetable, `/book/classes` (or one group's,
+`/book/classes/<group>`), linked from your main booking page and from Settings → Booking page,
+where there's also the code to show it on your website. They see each day's sessions in their own
+time zone with places left, press **Book**, give their details and answers, and they're in. Their
+confirmation link lets them cancel (until your cancel time); a place is never moved, so they
+cancel and book another time instead. Sessions show only as far ahead as the group can be booked,
+and close for booking at its least notice. Groups set to *only by its own link* stay off the page.
+
 A session takes the time of whoever runs it, so nobody can book an appointment with them then.
 Places in a session don't take anyone's time.
 

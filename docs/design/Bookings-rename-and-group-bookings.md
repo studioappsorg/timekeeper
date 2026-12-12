@@ -118,7 +118,7 @@ it was the rename and not the new features.
 - `/book` shows a **Classes** tab alongside the team's appointments when the business has any:
   a week of sessions, day by day, each showing time, class, teacher and "6 places left",
   "Full: join the waitlist" or "Booked".
-- Choosing one goes straight to details (name, email, the type's questions) → confirm.
+- Sessions are at `/book/session/<id>`. Choosing one goes straight to details (name, email, the type's questions) → confirm.
 - `/book/classes/<type>` lists one class's sessions; the embed script takes it too, so Pages can
   show a timetable.
 - The manage link cancels the place. Inside the cancel window it says the cancellation will be
@@ -256,7 +256,7 @@ Monday" stays 6:00 am across daylight saving changes.
 | **0.17.0** ✓ | Rename to Bookings (§2). Folder move, old variables and addresses still work. Catalog and studio-checks entries |
 | **0.18.0** G1 ✓ | Class booking types, rooms, one-off sessions made by hand, places with capacity check and trigger, week view counts, session popup (People, Details, History) |
 | **0.19.0** G2 ✓ | Timetable, sessions made ahead by the worker, cover, cancelling and moving one session, timetable changes, "Needs cover" |
-| **0.20.0** G3 | Public Classes tab and per-class page, embed, booking a place, manage link, class emails |
+| **0.20.0** G3 ✓ | Public Classes tab and per-class page, embed, booking a place, manage link, class emails |
 | **0.21.0** G4 | Waitlist (auto move in, offers), cancel window and late cancels, roll call, no-shows |
 | **0.22.0** G5 | Classes taught report and CSV, hub events and actions, REST endpoints, docs and help, How To panels |
 | **0.23.0** G6 | Class packs with Members (§4); a Members release alongside |

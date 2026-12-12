@@ -37,6 +37,8 @@ interface ManageView {
   cant_cancel: string | null;
   cant_reschedule: string | null;
   cancel_reason: string;
+  /** A place in a group session: it can be cancelled, never moved. */
+  group: boolean;
 }
 
 const validHours = oneOf<Hours>('12h', '24h');
@@ -92,16 +94,19 @@ export function Manage({ token, justBooked = false }: { token: string; justBooke
             {!b.cant_cancel && <Button variant="danger" onClick={() => setMode('cancel')}>Cancel</Button>}
           </div>
         )}
-        {mode === 'view' && active && (b.cant_cancel || b.cant_reschedule) && (
+        {mode === 'view' && active && !b.group && (b.cant_cancel || b.cant_reschedule) && (
           <p class="muted small">{b.cant_reschedule === b.cant_cancel ? b.cant_cancel : [b.cant_reschedule, b.cant_cancel].filter(Boolean).join(' ')}</p>
+        )}
+        {mode === 'view' && active && b.group && (
+          <p class="muted small">{b.cant_cancel ?? "Can't come? Cancel, and book another class."}</p>
         )}
         {mode === 'cancel' && <CancelForm token={token} onDone={() => { setChanged('Cancelled'); setMode('view'); reload(); }} onBack={() => setMode('view')} />}
         {mode === 'move' && (
           <MoveForm token={token} zone={zone} hours={hours} onHours={setHours} weekStarts={b.organisation.week_starts}
                     onDone={() => { setChanged('Your booking has moved'); setMode('view'); reload(); }} onBack={() => setMode('view')} />
         )}
-        {!embedded && b.type_slug && !active && (
-          <p><a href={`../book/${b.with.slug}/${b.type_slug}`}>Book another time</a></p>
+        {!embedded && b.type_slug && (b.group || !active) && (
+          <p><a href={b.group ? `../book/classes/${b.type_slug}` : `../book/${b.with.slug}/${b.type_slug}`}>{b.group ? 'See other times for this class' : 'Book another time'}</a></p>
         )}
       </div>
     </PublicFrame>
