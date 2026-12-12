@@ -1,5 +1,5 @@
 /**
- * Timekeeper ·
+ * Bookings ·
  * web/src/public/Picker.tsx
  *
  * Choosing a time: a month calendar (days with free times stand out) and the free times on the

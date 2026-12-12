@@ -1,12 +1,12 @@
 /**
- * Timekeeper ·
+ * Bookings ·
  * web/scripts/build.mjs
  *
- * Builds the web app into dist/, which the Timekeeper server serves.
+ * Builds the web app into dist/, which the Bookings server serves.
  *   node scripts/build.mjs           production build (minified)
- *   node scripts/build.mjs --watch   rebuild on change; run `timekeeper serve` alongside
+ *   node scripts/build.mjs --watch   rebuild on change; run `bookings serve` alongside
  *   --with-parent                    (with --watch) stop when the program that started it stops;
- *                                    the server uses this when TIMEKEEPER_WEB_WATCH=1
+ *                                    the server uses this when BOOKINGS_WEB_WATCH=1
  *
  * Copyright (c) 2026 Gavin Melhuish
  * MIT License; see LICENSE in the project root.
@@ -37,7 +37,7 @@ const STATIC = [
   ['src/embed.js', 'dist/embed.js'],
 ];
 
-// The shared look (@studioapps/ui) first, then Timekeeper's own styles on top of it.
+// The shared look (@studioapps/ui) first, then Bookings' own styles on top of it.
 const STYLES = ['node_modules/@studioapps/ui/src/ui.css', 'node_modules/@studioapps/ui/src/app.css', 'src/styles.css'];
 const styles = async () => writeFile('dist/styles.css', (await Promise.all(STYLES.map((f) => readFile(f, 'utf8')))).join('\n'));
 

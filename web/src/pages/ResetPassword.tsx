@@ -1,5 +1,5 @@
 /**
- * Timekeeper ·
+ * Bookings ·
  * web/src/pages/ResetPassword.tsx
  *
  * Choosing a new password from an emailed link (/reset-password?token=…).

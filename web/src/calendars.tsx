@@ -1,5 +1,5 @@
 /**
- * Timekeeper ·
+ * Bookings ·
  * web/src/calendars.tsx
  *
  * On the Availability screen: calendars whose events block booking times, and your private feed

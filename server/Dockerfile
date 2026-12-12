@@ -1,4 +1,4 @@
-# Timekeeper ·
+# Bookings ·
 # server/Dockerfile
 #
 # Build from the repository root:
@@ -22,22 +22,22 @@ FROM python:3.12-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
-    TIMEKEEPER_DATA_DIR=/data \
-    TIMEKEEPER_WEB_DIR=/app/web
+    BOOKINGS_DATA_DIR=/data \
+    BOOKINGS_WEB_DIR=/app/web
 
-RUN useradd --system --uid 10001 --home-dir /app timekeeper
+RUN useradd --system --uid 10001 --home-dir /app bookings
 WORKDIR /app
 
 COPY server/pyproject.toml server/README.md ./server/
-COPY server/studioapps/timekeeper ./server/studioapps/timekeeper
-RUN pip install --no-cache-dir ./server && mkdir -p /data && chown timekeeper /data
+COPY server/studioapps/bookings ./server/studioapps/bookings
+RUN pip install --no-cache-dir ./server && mkdir -p /data && chown bookings /data
 COPY --from=web /web/dist ./web
 
-USER timekeeper
+USER bookings
 VOLUME ["/data"]
 EXPOSE 8080
 
 HEALTHCHECK --interval=30s --timeout=3s --start-period=10s \
   CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/api/v1/health')"
 
-CMD ["timekeeper", "serve", "--host", "0.0.0.0", "--port", "8080"]
+CMD ["bookings", "serve", "--host", "0.0.0.0", "--port", "8080"]

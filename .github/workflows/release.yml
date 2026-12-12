@@ -27,7 +27,7 @@ concurrency:
 env:
   # v1.2.3: the pushed tag, or "v" + the version typed into Run workflow.
   TAG: ${{ github.event_name == 'workflow_dispatch' && format('v{0}', inputs.version) || github.ref_name }}
-  IMAGE: ghcr.io/${{ github.repository_owner }}/timekeeper
+  IMAGE: ghcr.io/${{ github.repository_owner }}/bookings
 
 jobs:
   version:
@@ -118,10 +118,10 @@ jobs:
             echo "Install on a fresh Ubuntu or Debian server:"
             echo
             echo '```sh'
-            echo 'curl -fsSL https://getstudioapps.com/timekeeper | sudo bash'
+            echo 'curl -fsSL https://getstudioapps.com/bookings | sudo bash'
             echo '```'
             echo
-            echo "Update an existing install: \`timekeeper update\`"
+            echo "Update an existing install: \`bookings update\`"
             echo
             echo "Image: \`${IMAGE}:${version}\`"
             echo
@@ -129,4 +129,4 @@ jobs:
           } > notes.md
           # --target: from Run workflow the tag doesn't exist yet, so it's made on this commit.
           gh release create "$TAG" --target "$GITHUB_SHA" install.sh install.sh.sha256 \
-            --title "Timekeeper ${version}" --notes-file notes.md $prerelease
+            --title "Bookings ${version}" --notes-file notes.md $prerelease

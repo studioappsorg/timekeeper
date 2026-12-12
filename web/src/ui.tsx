@@ -45,7 +45,7 @@ export class UserError extends Error {}
 export function describe(error: unknown): string {
   if (error instanceof ApiError) return error.summary;
   if (error instanceof UserError) return error.message;
-  if (error instanceof TypeError) return "Couldn't reach Timekeeper. Check your connection and try again.";
+  if (error instanceof TypeError) return "Couldn't reach Bookings. Check your connection and try again.";
   return 'Something went wrong. Please try again.';
 }
 

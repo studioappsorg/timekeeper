@@ -1,5 +1,5 @@
 /**
- * Timekeeper ·
+ * Bookings ·
  * web/src/nav.tsx
  *
  * The app bar across the top of every signed-in screen: the logo, every section, and your

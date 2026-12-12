@@ -1,5 +1,5 @@
 """
-Timekeeper ·
+Bookings ·
 server/tests/test_integrations.py
 
 Tests (0.9): API keys; signed webhooks; Campaign newsletter sign-ups (only for customers who
@@ -20,8 +20,8 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from studioapps.timekeeper import worker
-from studioapps.timekeeper.config import Settings
+from studioapps.bookings import worker
+from studioapps.bookings.config import Settings
 
 from .test_booking import add_type, at, book, next_monday
 
@@ -97,7 +97,7 @@ def test_webhooks_are_signed(
     [delivered] = [r for r in received if str(r.url) == "https://hooks.example.com/in"]
     body = delivered.content
     expected = "sha256=" + hmac.new(hook["secret"].encode(), body, hashlib.sha256).hexdigest()
-    assert delivered.headers["X-Timekeeper-Signature"] == expected
+    assert delivered.headers["X-Bookings-Signature"] == expected
     message = json.loads(body)
     assert message["event"] == "booking.created" and message["booking"]["customer"]["email"] == "cara@example.com"
     assert client.post(f"/api/v1/webhooks/{hook['id']}/test", headers=owner).json() == {"sent": True}

@@ -1,5 +1,5 @@
 /**
- * Timekeeper ·
+ * Bookings ·
  * web/src/session.tsx
  *
  * The logged-in person, available to every signed-in screen.

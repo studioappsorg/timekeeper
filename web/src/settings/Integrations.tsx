@@ -1,5 +1,5 @@
 /**
- * Timekeeper ·
+ * Bookings ·
  * web/src/settings/Integrations.tsx
  *
  * Connecting other things: Campaign newsletter sign-ups, your own Jitsi server, API keys and
@@ -111,7 +111,7 @@ function Keys() {
         <Button variant="primary" onClick={() => setAdding(true)}>New key</Button>
       </div>
       {adding && <NewKey onClose={() => setAdding(false)} onMade={(key) => { setAdding(false); setMade(key); reload(); }} />}
-      <p class="muted">For other programs using the Timekeeper API (<a href={`${(window as unknown as { __BASE__?: string }).__BASE__ ?? ''}/api/docs`} target="_blank" rel="noopener">documentation</a>). A key can do anything the owner can, so keep it safe.</p>
+      <p class="muted">For other programs using the Bookings API (<a href={`${(window as unknown as { __BASE__?: string }).__BASE__ ?? ''}/api/docs`} target="_blank" rel="noopener">documentation</a>). A key can do anything the owner can, so keep it safe.</p>
       {made && <Notice tone="success">Copy it now; it won't be shown again: <CopyText text={made} /></Notice>}
       <Loading result={keys}>
         {() => keys.state === 'ready' && keys.data.data.length > 0 && (
@@ -163,7 +163,7 @@ function Webhooks() {
       {adding && <NewWebhook onClose={() => setAdding(false)} onMade={() => { setAdding(false); reload(); }} />}
       <p class="muted">
         Send a message to another app whenever a booking is made, moved or cancelled: Zapier,
-        say. Each message is signed (<code>X-Timekeeper-Signature</code>, HMAC-SHA256 with the secret).
+        say. Each message is signed (<code>X-Bookings-Signature</code>, HMAC-SHA256 with the secret).
       </p>
       {problem && <Notice tone="error">{problem}</Notice>}
       {tested && <Notice tone="success">Sent a test message to {tested}.</Notice>}

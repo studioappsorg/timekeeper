@@ -1,5 +1,5 @@
 /**
- * Timekeeper ·
+ * Bookings ·
  * web/src/pages/Shell.tsx
  *
  * The signed-in layout: the app bar across the top, then the current screen with what to do next

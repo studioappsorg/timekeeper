@@ -1,5 +1,5 @@
 /**
- * Timekeeper ·
+ * Bookings ·
  * web/src/time.ts
  *
  * Dates, times and time zones. The server stores every appointment in UTC; screens show them

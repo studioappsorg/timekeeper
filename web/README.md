@@ -1,4 +1,4 @@
-# Timekeeper web app
+# Bookings web app
 
 Preact and TypeScript, bundled with esbuild into `dist/`, which the server serves.
 

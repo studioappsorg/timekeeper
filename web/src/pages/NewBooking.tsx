@@ -1,5 +1,5 @@
 /**
- * Timekeeper ·
+ * Bookings ·
  * web/src/pages/NewBooking.tsx
  *
  * Booking on a customer's behalf (a phone call, a walk-in), a step at a time.

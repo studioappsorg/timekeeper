@@ -1,5 +1,5 @@
 /**
- * Timekeeper ·
+ * Bookings ·
  * web/src/settings/BookingPage.tsx
  *
  * Sharing the booking pages: the links, and the code to show them inside your own website.
@@ -20,7 +20,7 @@ export function BookingPageTab() {
   const everyone = `${origin}${href('/book/')}`;
   const mine = `${origin}${href(`/book/${session.user.slug}`)}`;
   const [which, setWhich] = useState(mine);
-  const snippet = `<div data-timekeeper="${which}"></div>\n<script src="${origin}${href('/embed.js')}" async></script>`;
+  const snippet = `<div data-bookings="${which}"></div>\n<script src="${origin}${href('/embed.js')}" async></script>`;
   return (
     <>
       <section class="card form-card">

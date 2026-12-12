@@ -1,5 +1,5 @@
 /**
- * Timekeeper ·
+ * Bookings ·
  * web/src/public/index.tsx
  *
  * The pages customers see, no login needed:
@@ -80,7 +80,7 @@ export function PublicFrame({ org, children }: { org: PublicOrg | null; children
   useEffect(() => {
     if (!embedded || window.parent === window) return;
     // Tell the page we're embedded in how tall we are, so it can size the frame (embed.js).
-    const send = () => window.parent.postMessage({ timekeeper: 'height', height: document.body.scrollHeight }, '*');
+    const send = () => window.parent.postMessage({ bookings: 'height', height: document.body.scrollHeight }, '*');
     const observer = new ResizeObserver(send);
     observer.observe(document.body);
     send();
@@ -97,7 +97,7 @@ export function PublicFrame({ org, children }: { org: PublicOrg | null; children
         </header>
       )}
       <main class="public__main">{children}</main>
-      {!embedded && <footer class="public__foot muted small">Booking by Timekeeper</footer>}
+      {!embedded && <footer class="public__foot muted small">Booking by Bookings</footer>}
     </div>
   );
 }

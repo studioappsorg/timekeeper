@@ -1,5 +1,5 @@
 """
-Timekeeper ·
+Bookings ·
 server/tests/conftest.py
 
 Test fixtures: settings with a temporary data folder, a stand-in SMTP server that keeps what
@@ -20,9 +20,9 @@ from typing import Any, ClassVar
 import pytest
 from fastapi.testclient import TestClient
 
-from studioapps.timekeeper import mail, tenancy
-from studioapps.timekeeper.app import create_app
-from studioapps.timekeeper.config import Settings
+from studioapps.bookings import mail, tenancy
+from studioapps.bookings.app import create_app
+from studioapps.bookings.config import Settings
 
 PASSWORD = "correct horse battery"
 SMTP = {

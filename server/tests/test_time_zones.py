@@ -1,5 +1,5 @@
 """
-Timekeeper ·
+Bookings ·
 server/tests/test_time_zones.py
 
 Tests (1.0): time zones and daylight saving, end to end through the booking page. Hours are kept

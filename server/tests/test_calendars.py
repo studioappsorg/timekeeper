@@ -1,5 +1,5 @@
 """
-Timekeeper ·
+Bookings ·
 server/tests/test_calendars.py
 
 Tests (0.8): connected calendars (ICS and CalDAV) block busy times, including repeating and
@@ -19,8 +19,8 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from studioapps.timekeeper import worker
-from studioapps.timekeeper.config import Settings
+from studioapps.bookings import worker
+from studioapps.bookings.config import Settings
 
 from .test_booking import add_type, at, book, next_monday
 

@@ -1,10 +1,10 @@
 {
-  "name": "timekeeper-web",
-  "version": "0.16.3",
+  "name": "bookings-web",
+  "version": "0.17.0",
   "private": true,
   "type": "module",
   "license": "MIT",
-  "description": "Timekeeper web app",
+  "description": "Bookings web app",
   "scripts": {
     "dev": "node scripts/build.mjs --watch",
     "build": "node scripts/build.mjs",

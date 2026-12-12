@@ -1,4 +1,4 @@
-# Timekeeper ·
+# Bookings ·
 # .github/workflows/ci.yml
 #
 # Checks every push and pull request:
@@ -116,7 +116,7 @@ jobs:
         working-directory: server
         env:
           STUDIOHUB_PYTHON: ${{ runner.temp }}/hub/bin/python
-          TIMEKEEPER_CADDY: ${{ runner.temp }}/caddy
+          BOOKINGS_CADDY: ${{ runner.temp }}/caddy
 
   installer:
     runs-on: ubuntu-latest
@@ -126,12 +126,12 @@ jobs:
       - name: Installer dry run, as people run it (piped into bash; writes the files, starts nothing)
         run: |
           bash install/install.sh --dry-run --dir "$RUNNER_TEMP/tk" --domain book.example.com --yes < /dev/null
-          bash -n "$RUNNER_TEMP/tk/timekeeper"
-          shellcheck "$RUNNER_TEMP/tk/timekeeper"
-          grep -q 'TIMEKEEPER_TRUSTED_PROXIES: "172.31.250.2"' "$RUNNER_TEMP/tk/compose.yml"
-          grep -q "aliases: \[timekeeper-app\]" "$RUNNER_TEMP/tk/compose.yml"
+          bash -n "$RUNNER_TEMP/tk/bookings"
+          shellcheck "$RUNNER_TEMP/tk/bookings"
+          grep -q 'BOOKINGS_TRUSTED_PROXIES: "172.31.250.2"' "$RUNNER_TEMP/tk/compose.yml"
+          grep -q "aliases: \[bookings-app\]" "$RUNNER_TEMP/tk/compose.yml"
           if grep -q "^  caddy:" "$RUNNER_TEMP/tk/compose.yml"; then echo "::error::compose.yml has its own Caddy"; exit 1; fi
-          grep -q "reverse_proxy timekeeper-app:8080" "$RUNNER_TEMP/tk/timekeeper.caddy"
+          grep -q "reverse_proxy bookings-app:8080" "$RUNNER_TEMP/tk/bookings.caddy"
           docker network create studioapps
           docker compose --project-directory "$RUNNER_TEMP/tk" config --quiet
       - name: The pinned shared Caddy script is published, byte for byte
@@ -150,4 +150,4 @@ jobs:
       - name: Addresses match studioappsorg/studio-checks
         run: |
           curl -fsSL https://raw.githubusercontent.com/studioappsorg/studio-checks/main/check.py -o "$RUNNER_TEMP/check.py"
-          python3 "$RUNNER_TEMP/check.py" repo . timekeeper
+          python3 "$RUNNER_TEMP/check.py" repo . bookings

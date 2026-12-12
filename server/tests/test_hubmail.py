@@ -1,5 +1,5 @@
 """Behind StudioHub every email goes through the hub (StudioHub design §5.3): booking emails are
-handed to it, with their calendar file, and never sent through Timekeeper's own SMTP."""
+handed to it, with their calendar file, and never sent through Bookings' own SMTP."""
 
 from __future__ import annotations
 
@@ -11,9 +11,9 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from studioapps.timekeeper import mail, worker
-from studioapps.timekeeper.config import Settings
-from studioapps.timekeeper.db import connect
+from studioapps.bookings import mail, worker
+from studioapps.bookings.config import Settings
+from studioapps.bookings.db import connect
 
 from .test_automations import act, booking, ready
 from .test_hub import BASE, app, behind, person  # noqa: F401  (fixtures)
@@ -50,7 +50,7 @@ def test_booking_emails_go_through_the_hub(app: TestClient, behind: Settings, hu
     to_customer = [body for url, body, _ in hub.sent if body["to"] == "sam@example.com"]
     assert to_customer, hub.sent
     url, body, headers = next((u, b, h) for u, b, h in hub.sent if b["to"] == "sam@example.com")
-    assert url == "http://hub:8090/_hub/api/apps/timekeeper/accounts/acme/mail"
+    assert url == "http://hub:8090/_hub/api/apps/bookings/accounts/acme/mail"
     assert headers["Authorization"].startswith("Bearer ")
     assert "Consultation" in body["subject"] and body["text"] and body.get("html")
     [calendar] = body["attachments"]
@@ -89,5 +89,5 @@ def test_a_hub_that_cant_be_reached_means_a_retry_not_another_way(
 def test_the_test_message_goes_through_the_hub_too(app: TestClient, hub: Hub) -> None:  # noqa: F811
     sent = app.post(f"{BASE}/email/test", json={"to": "ada@example.com"}, headers=person())
     assert sent.status_code == 200, sent.text
-    assert [(b["to"], b["subject"]) for _, b, _ in hub.sent] == [("ada@example.com", "Timekeeper: test message")]
+    assert [(b["to"], b["subject"]) for _, b, _ in hub.sent] == [("ada@example.com", "Bookings: test message")]
     assert json.dumps(hub.sent[0][1]).count("attachments") == 1

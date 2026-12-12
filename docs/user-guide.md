@@ -1,4 +1,4 @@
-# Timekeeper user guide
+# Bookings user guide
 
 ## Getting started
 
@@ -89,7 +89,7 @@ their bookings stay, without their name, email, phone or answers.
 ## Showing the booking page on your website
 
 ```html
-<div data-timekeeper="https://book.example.com/book/jane"></div>
+<div data-bookings="https://book.example.com/book/jane"></div>
 <script src="https://book.example.com/embed.js" async></script>
 ```
 

@@ -1,5 +1,5 @@
 /**
- * Timekeeper ·
+ * Bookings ·
  * web/src/pages/Types.tsx
  *
  * Booking types: the list, and the editor for one.

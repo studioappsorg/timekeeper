@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Timekeeper installer: https://github.com/studioappsorg/timekeeper
+# Bookings installer: https://github.com/studioappsorg/bookings
 #
-#   curl -fsSL https://getstudioapps.com/timekeeper | sudo bash
+#   curl -fsSL https://getstudioapps.com/bookings | sudo bash
 #
 # On a fresh Ubuntu or Debian server, this:
 #   1. installs Docker (if it isn't there),
@@ -9,18 +9,18 @@
 #   3. sets up the server's shared Caddy (the `studioapps` command, from studio-edge),
 #      which every Studio app on the server uses. It holds ports 80 and 443 and gets and
 #      renews each app's HTTPS certificate, so other Studio apps can share the server,
-#   4. runs Timekeeper behind it, and adds a `timekeeper` command for updates, backups and
+#   4. runs Bookings behind it, and adds a `bookings` command for updates, backups and
 #      logs, and a daily backup.
 #
 # Running it again is safe: it keeps your data and settings and updates the setup.
 #
 # Options (all optional; you're asked for anything missing):
-#   --domain book.example.com   the address Timekeeper will live at
+#   --domain book.example.com   the address Bookings will live at
 #   --email you@example.com     for certificate expiry notices from Let's Encrypt
-#   --dir DIR                   where it's installed (default /opt/studioapps/timekeeper)
-#   --image IMAGE               the Timekeeper container image to run
+#   --dir DIR                   where it's installed (default /opt/studioapps/bookings)
+#   --image IMAGE               the Bookings container image to run
 #   --edge-script FILE          install the shared Caddy's script from this file, not GitHub
-#   --caddy-extra TEXT          extra lines for Timekeeper's site in Caddy, e.g. "tls internal"
+#   --caddy-extra TEXT          extra lines for Bookings' site in Caddy, e.g. "tls internal"
 #   --yes                       don't ask questions (needs --domain)
 #   --skip-dns-check            don't check the domain points here
 #   --dry-run                   write the files, but don't install or start anything
@@ -31,8 +31,8 @@
 
 # Plain `sh` (dash on Ubuntu) can't run this script. Say so before it trips over Bash syntax.
 if [ -z "${BASH_VERSION:-}" ]; then
-  echo "Timekeeper's installer needs bash. Run it like this:" >&2
-  echo "  curl -fsSL https://getstudioapps.com/timekeeper | sudo bash" >&2
+  echo "Bookings' installer needs bash. Run it like this:" >&2
+  echo "  curl -fsSL https://getstudioapps.com/bookings | sudo bash" >&2
   exit 1
 fi
 
@@ -41,10 +41,10 @@ set -Eeuo pipefail
 trap 'printf "\nError: the installer stopped unexpectedly (line %s). Please report this, with the output above.\n" "$LINENO" >&2' ERR
 
 # Until 1.0 the newest release; from 1.0, the major version (`:1`), so a future 2.0
-# with breaking changes never arrives through `timekeeper update` by surprise.
-DEFAULT_IMAGE="ghcr.io/studioappsorg/timekeeper:latest"
-DEFAULT_DIR="/opt/studioapps/timekeeper"
-APP_UID=10001  # the container's timekeeper user
+# with breaking changes never arrives through `bookings update` by surprise.
+DEFAULT_IMAGE="ghcr.io/studioappsorg/bookings:latest"
+DEFAULT_DIR="/opt/studioapps/bookings"
+APP_UID=10001  # the container's bookings user
 
 # The shared Caddy's script (studio-edge), pinned to the version this installer was tested
 # with. To move to a newer one, run install/server-test.sh with it, then change both values.
@@ -53,8 +53,8 @@ EDGE_SHA256="e52391e30d05f40ff1c0c42074e36c4658f9892d0be76277d058d7a6cb066bef"
 EDGE_URL="https://github.com/studioappsorg/studio-edge/releases/download/v$EDGE_VERSION/edge-$EDGE_VERSION.sh"
 # Fixed by studio-edge: the shared Caddy is always at 172.31.250.2 on the studioapps network.
 EDGE_DIR="${STUDIOAPPS_EDGE_DIR:-/opt/studioapps/edge}"
-SITE_NAME="timekeeper"
-APP_HOST="timekeeper-app"
+SITE_NAME="bookings"
+APP_HOST="bookings-app"
 
 # Everything runs from main(), at the very end, so a half-downloaded script does nothing.
 
@@ -107,8 +107,26 @@ parse_args() {
   done
   DOMAIN=$(printf '%s' "$DOMAIN" | tr '[:upper:]' '[:lower:]' | sed 's|^https\{0,1\}://||; s|/.*$||')
   DIR=${DIR%/}
-  [ -n "$DIR" ] && [ "$DIR" != "/" ] || die "--dir needs a folder, e.g. --dir /opt/studioapps/timekeeper"
+  [ -n "$DIR" ] && [ "$DIR" != "/" ] || die "--dir needs a folder, e.g. --dir /opt/studioapps/bookings"
   if [ -n "$EDGE_SCRIPT" ] && [ ! -f "$EDGE_SCRIPT" ]; then die "No such file: $EDGE_SCRIPT"; fi
+}
+
+# Timekeeper was renamed Bookings in 0.17.0. An install in the old folder is moved here, data and
+# all, the first time the installer runs; the app then moves its database folder (config.py).
+OLD_DIR="/opt/studioapps/timekeeper"
+OLD_SITE="timekeeper"
+
+move_old_install() {
+  [ "$DIR" = "$DEFAULT_DIR" ] && [ ! -e "$DIR" ] && [ -f "$OLD_DIR/compose.yml" ] || return 0
+  step "Moving Timekeeper (now called Bookings) from $OLD_DIR to $DIR"
+  if [ "$DRY_RUN" -eq 1 ]; then say "${dim}(dry run: would stop it and move the folder)${reset}"; return; fi
+  [ "$(id -u)" -eq 0 ] || die "Run the installer as root (with sudo)."
+  (cd "$OLD_DIR" && docker compose --project-directory "$OLD_DIR" down) || die "Couldn't stop Timekeeper in $OLD_DIR."
+  if command -v studioapps >/dev/null 2>&1; then studioapps site remove "$OLD_SITE" || true; fi
+  rm -f /usr/local/bin/timekeeper /etc/cron.daily/timekeeper-backup "$OLD_DIR/$OLD_SITE.caddy"
+  mkdir -p "$(dirname "$DIR")"
+  mv "$OLD_DIR" "$DIR"
+  ok "Moved; its data and backups came with it"
 }
 
 load_existing() {
@@ -117,9 +135,11 @@ load_existing() {
     local key value
     while IFS='=' read -r key value; do
       case $key in
-        TIMEKEEPER_DOMAIN) [ -n "$DOMAIN" ] || DOMAIN=$value ;;
+        BOOKINGS_DOMAIN|TIMEKEEPER_DOMAIN) [ -n "$DOMAIN" ] || DOMAIN=$value ;;
         ACME_EMAIL) [ -n "$ACME_EMAIL" ] || ACME_EMAIL=$value ;;
-        TIMEKEEPER_IMAGE) [ -n "$IMAGE" ] || IMAGE=$value ;;
+        BOOKINGS_IMAGE) [ -n "$IMAGE" ] || IMAGE=$value ;;
+        # A Timekeeper install's image is the old name: Bookings' image replaces it.
+        TIMEKEEPER_IMAGE) ;;
       esac
     done < "$DIR/.env"
     EXISTING=1
@@ -131,9 +151,9 @@ load_existing() {
 
 check_system() {
   step "Checking this server"
-  [ "$(uname -s)" = "Linux" ] || die "Timekeeper installs on Linux servers."
+  [ "$(uname -s)" = "Linux" ] || die "Bookings installs on Linux servers."
   if [ "$DRY_RUN" -eq 0 ] && [ "$(id -u)" -ne 0 ]; then
-    die "Run it as root: curl -fsSL https://getstudioapps.com/timekeeper | sudo bash"
+    die "Run it as root: curl -fsSL https://getstudioapps.com/bookings | sudo bash"
   fi
   case $(uname -m) in
     x86_64|amd64|aarch64|arm64) ;;
@@ -160,8 +180,8 @@ check_internet() {
   local problem=""
   if command -v ip >/dev/null 2>&1 && ! ip -4 route show default 2>/dev/null | grep -q .; then
     problem="This server has no public IPv4 address (it has no IPv4 route to the internet).
-Timekeeper needs one: your domain's A record points to it, and it's how the server downloads
-Docker and Timekeeper. In your hosting provider's dashboard, make sure the server has a public
+Bookings needs one: your domain's A record points to it, and it's how the server downloads
+Docker and Bookings. In your hosting provider's dashboard, make sure the server has a public
 IPv4 address (some providers offer IPv6-only or private-network-only servers). Then restart the
 server and run the installer again."
   elif command -v curl >/dev/null 2>&1 && ! curl -4 -fsS --max-time 15 -o /dev/null https://get.docker.com 2>/dev/null; then
@@ -171,16 +191,16 @@ connections must be allowed), then run the installer again."
   fi
   [ -z "$problem" ] && return
   # For install/server-test.sh, on a machine whose network allows only what the test needs.
-  if [ "${TIMEKEEPER_SKIP_INTERNET_CHECK:-0}" = 1 ]; then warn "(not checked) $problem"; return; fi
+  if [ "${BOOKINGS_SKIP_INTERNET_CHECK:-0}" = 1 ]; then warn "(not checked) $problem"; return; fi
   if [ "$DRY_RUN" -eq 1 ]; then warn "(dry run) $problem"; return; fi
   die "$problem"
 }
 
 choose_domain() {
-  step "Your Timekeeper address"
+  step "Your Bookings address"
   if [ -z "$DOMAIN" ]; then
     if [ "$YES" -eq 1 ] || ! has_tty; then die "Give the address with --domain, e.g. --domain book.yourbusiness.com"; fi
-    say "Timekeeper needs its own address, like ${bold}book.yourbusiness.com${reset}."
+    say "Bookings needs its own address, like ${bold}book.yourbusiness.com${reset}."
     say "In your domain's DNS settings, add an ${bold}A record${reset} for it pointing to this server's IP address."
     while :; do
       DOMAIN=$(ask "Address" | tr '[:upper:]' '[:lower:]' | sed 's|^https\{0,1\}://||; s|/.*$||')
@@ -211,8 +231,8 @@ install_docker() {
   if [ "$DRY_RUN" -eq 1 ]; then say "${dim}(dry run: would install Docker from get.docker.com)${reset}"; return; fi
   command -v curl >/dev/null 2>&1 || { apt-get update -qq && apt-get install -y -qq curl; }
   say "Installing Docker (a minute or two)..."
-  curl -fsSL https://get.docker.com | sh >/tmp/timekeeper-docker-install.log 2>&1 \
-    || die "Installing Docker failed. Details: /tmp/timekeeper-docker-install.log"
+  curl -fsSL https://get.docker.com | sh >/tmp/bookings-docker-install.log 2>&1 \
+    || die "Installing Docker failed. Details: /tmp/bookings-docker-install.log"
   systemctl enable --now docker >/dev/null 2>&1 || true
   docker compose version >/dev/null 2>&1 || die "Docker installed, but 'docker compose' isn't available."
   ok "Docker installed"
@@ -295,36 +315,36 @@ ensure_edge() {
 
 write_env() {
   cat > "$DIR/.env" <<EOF
-# Timekeeper settings, read by docker compose. Edit, then run: timekeeper restart
-TIMEKEEPER_DOMAIN=$DOMAIN
+# Bookings settings, read by docker compose. Edit, then run: bookings restart
+BOOKINGS_DOMAIN=$DOMAIN
 ACME_EMAIL=$ACME_EMAIL
-TIMEKEEPER_IMAGE=$IMAGE
+BOOKINGS_IMAGE=$IMAGE
 EOF
   chmod 600 "$DIR/.env"
 }
 
 write_compose() {
   cat > "$DIR/compose.yml" <<'EOF'
-# Written by the Timekeeper installer; re-running it replaces this file.
+# Written by the Bookings installer; re-running it replaces this file.
 # Your settings are in .env; your data is in ./data.
-name: timekeeper
+name: bookings
 
 services:
   app:
-    image: ${TIMEKEEPER_IMAGE}
+    image: ${BOOKINGS_IMAGE}
     restart: unless-stopped
     environment:
-      TIMEKEEPER_BASE_URL: https://${TIMEKEEPER_DOMAIN}
+      BOOKINGS_BASE_URL: https://${BOOKINGS_DOMAIN}
       # Requests come only through the server's shared Caddy, which is always at 172.31.250.2.
       # Forwarded client addresses (used to slow down password guessing and floods of
       # bookings) are trusted from it only.
-      TIMEKEEPER_TRUSTED_PROXIES: "172.31.250.2"
+      BOOKINGS_TRUSTED_PROXIES: "172.31.250.2"
     volumes:
       - ./data:/data
     networks:
       default: {}
       studioapps:
-        aliases: [timekeeper-app]
+        aliases: [bookings-app]
     logging:
       driver: local
       options:
@@ -337,11 +357,11 @@ networks:
 EOF
 }
 
-# Timekeeper's site in the shared Caddy. The `studio` snippet adds compression, HSTS and
-# an access log (timekeeper logs access).
+# Bookings' site in the shared Caddy. The `studio` snippet adds compression, HSTS and
+# an access log (bookings logs access).
 write_site() {
   {
-    printf '# Written by the Timekeeper installer (%s). Re-running it replaces this file.\n' "$DIR"
+    printf '# Written by the Bookings installer (%s). Re-running it replaces this file.\n' "$DIR"
     printf '%s {\n' "$DOMAIN"
     printf '\timport studio %s\n' "$SITE_NAME"
     printf '\trequest_body {\n\t\tmax_size 5MB\n\t}\n'
@@ -355,7 +375,7 @@ add_site() {
   step "Adding https://$DOMAIN to the shared Caddy"
   if [ "$DRY_RUN" -eq 1 ]; then say "${dim}(dry run: would run studioapps site add $SITE_NAME)${reset}"; return; fi
   if ! studioapps site add "$SITE_NAME" --file "$DIR/$SITE_NAME.caddy"; then
-    die "The shared Caddy refused Timekeeper's site (see above), so nothing changed there. Fix $DIR/$SITE_NAME.caddy and run the installer again."
+    die "The shared Caddy refused Bookings' site (see above), so nothing changed there. Fix $DIR/$SITE_NAME.caddy and run the installer again."
   fi
 }
 
@@ -371,40 +391,40 @@ write_files() {
 }
 
 install_command() {
-  local bin=/usr/local/bin/timekeeper cron=/etc/cron.daily/timekeeper-backup
-  if [ "$DRY_RUN" -eq 1 ]; then bin="$DIR/timekeeper"; cron="$DIR/timekeeper-backup.cron"; fi
+  local bin=/usr/local/bin/bookings cron=/etc/cron.daily/bookings-backup
+  if [ "$DRY_RUN" -eq 1 ]; then bin="$DIR/bookings"; cron="$DIR/bookings-backup.cron"; fi
   write_ctl > "$bin"
   chmod 755 "$bin"
-  printf '#!/bin/sh\n# Daily Timekeeper backup, keeping two weeks.\n%s backup --keep 14 --quiet\n' "$bin" > "$cron"
+  printf '#!/bin/sh\n# Daily Bookings backup, keeping two weeks.\n%s backup --keep 14 --quiet\n' "$bin" > "$cron"
   chmod 755 "$cron"
-  ok "Added the 'timekeeper' command and a daily backup"
+  ok "Added the 'bookings' command and a daily backup"
 }
 
-# The `timekeeper` command installed on the server.
+# The `bookings` command installed on the server.
 write_ctl() {
-  printf '#!/usr/bin/env bash\nTIMEKEEPER_DIR=%q\nEDGE_DIR=%q\nSITE_NAME=%q\n' "$DIR" "$EDGE_DIR" "$SITE_NAME"
+  printf '#!/usr/bin/env bash\nBOOKINGS_DIR=%q\nEDGE_DIR=%q\nSITE_NAME=%q\n' "$DIR" "$EDGE_DIR" "$SITE_NAME"
   cat <<'EOF'
-# Manage Timekeeper. Installed by the Timekeeper installer.
+# Manage Bookings. Installed by the Bookings installer.
 set -euo pipefail
-cd "$TIMEKEEPER_DIR"
-compose() { docker compose --project-directory "$TIMEKEEPER_DIR" "$@"; }
-domain() { sed -n 's/^TIMEKEEPER_DOMAIN=//p' .env; }
+cd "$BOOKINGS_DIR"
+compose() { docker compose --project-directory "$BOOKINGS_DIR" "$@"; }
+domain() { sed -n 's/^BOOKINGS_DOMAIN=//p' .env; }
 
 usage() {
   cat <<USAGE
-Usage: timekeeper COMMAND
+Usage: bookings COMMAND
 
   status                     Is it running? Shows the address, and what the shared Caddy serves.
-  logs [app|caddy|access]    Follow the app's log, the shared Caddy's, or Timekeeper's
+  logs [app|caddy|access]    Follow the app's log, the shared Caddy's, or Bookings'
                              access log (Ctrl+C to stop).
   update                     Get the latest version and restart. Your data is backed up first.
-  backup [--keep N]          Back up the database and secret key to $TIMEKEEPER_DIR/backups.
+  backup [--keep N]          Back up the database and secret key to $BOOKINGS_DIR/backups.
   restore FILE               Replace everything with a backup (asks first).
   restart | stop | start
   reset-password EMAIL       Set a new password for someone who's locked out.
   two-factor-off EMAIL       Turn off two-factor login for someone who can't get their code.
-  uninstall                  Stop Timekeeper and take its site off the shared Caddy.
-                             The data and backups are kept in $TIMEKEEPER_DIR.
+  uninstall                  Stop Bookings and take its site off the shared Caddy.
+                             The data and backups are kept in $BOOKINGS_DIR.
   version
 
 The shared Caddy, which other Studio apps on this server also use, has its own command:
@@ -418,8 +438,8 @@ backup() {
     case $1 in --keep) keep=$2; shift 2 ;; --quiet) quiet=1; shift ;; *) shift ;; esac
   done
   stamp=$(date +%Y-%m-%d-%H%M%S)
-  compose exec -T app timekeeper backup "/data/backups/snapshot-$stamp.db" >/dev/null
-  file="backups/timekeeper-$stamp.tar.gz"
+  compose exec -T app bookings backup "/data/backups/snapshot-$stamp.db" >/dev/null
+  file="backups/bookings-$stamp.tar.gz"
   local parts=("backups/snapshot-$stamp.db")
   # The secret key decrypts stored passwords (email, calendars) and keys: it goes with the database.
   if [ -f data/secret.key ]; then parts+=(secret.key); fi
@@ -427,39 +447,39 @@ backup() {
   rm -f "data/backups/snapshot-$stamp.db"
   chmod 600 "$file"
   if [ "$keep" -gt 0 ]; then
-    find backups -maxdepth 1 -name 'timekeeper-*.tar.gz' | sort -r | tail -n +"$((keep + 1))" | xargs -r rm -f
+    find backups -maxdepth 1 -name 'bookings-*.tar.gz' | sort -r | tail -n +"$((keep + 1))" | xargs -r rm -f
   fi
-  [ "$quiet" -eq 1 ] || echo "Backed up to $TIMEKEEPER_DIR/$file"
+  [ "$quiet" -eq 1 ] || echo "Backed up to $BOOKINGS_DIR/$file"
 }
 
 uninstall() {
   local answer
-  printf 'This stops Timekeeper and takes https://%s off the shared Caddy.\n' "$(domain)"
-  printf 'Your data and backups stay in %s. Type "uninstall" to continue: ' "$TIMEKEEPER_DIR"
+  printf 'This stops Bookings and takes https://%s off the shared Caddy.\n' "$(domain)"
+  printf 'Your data and backups stay in %s. Type "uninstall" to continue: ' "$BOOKINGS_DIR"
   read -r answer
   [ "$answer" = "uninstall" ] || { echo "Cancelled."; exit 1; }
   backup || true
   studioapps site remove "$SITE_NAME" || true
   compose down
-  rm -f /usr/local/bin/timekeeper /etc/cron.daily/timekeeper-backup
-  echo "Timekeeper is uninstalled. Its data and backups are still in $TIMEKEEPER_DIR;"
+  rm -f /usr/local/bin/bookings /etc/cron.daily/bookings-backup
+  echo "Bookings is uninstalled. Its data and backups are still in $BOOKINGS_DIR;"
   echo "delete that folder too if you no longer need them."
   echo "The shared Caddy keeps running for any other Studio apps (studioapps sites)."
 }
 
 restore() {
   local file=${1:-} work answer
-  [ -f "$file" ] || { echo "Usage: timekeeper restore backups/timekeeper-....tar.gz" >&2; exit 1; }
-  printf 'This replaces ALL current Timekeeper data with %s. A backup of the current data is made first.\nType "restore" to continue: ' "$file"
+  [ -f "$file" ] || { echo "Usage: bookings restore backups/bookings-....tar.gz" >&2; exit 1; }
+  printf 'This replaces ALL current Bookings data with %s. A backup of the current data is made first.\nType "restore" to continue: ' "$file"
   read -r answer
   [ "$answer" = "restore" ] || { echo "Cancelled."; exit 1; }
   backup
   work=$(mktemp -d)
   tar -xzf "$file" -C "$work"
   compose stop app
-  mkdir -p data/main/timekeeper
-  rm -f data/main/timekeeper/timekeeper.db data/main/timekeeper/timekeeper.db-wal data/main/timekeeper/timekeeper.db-shm
-  cp "$work"/backups/snapshot-*.db data/main/timekeeper/timekeeper.db
+  mkdir -p data/main/bookings
+  rm -f data/main/bookings/bookings.db data/main/bookings/bookings.db-wal data/main/bookings/bookings.db-shm
+  cp "$work"/backups/snapshot-*.db data/main/bookings/bookings.db
   if [ -f "$work/secret.key" ]; then cp "$work/secret.key" data/secret.key && chmod 600 data/secret.key; fi
   chown -R 10001:10001 data
   rm -rf "$work"
@@ -494,10 +514,10 @@ case ${1:-help} in
   restart) compose restart ;;
   stop) compose stop ;;
   start) compose up -d ;;
-  reset-password) compose exec -T app timekeeper reset-password --email "${2:?Usage: timekeeper reset-password EMAIL}" ;;
-  two-factor-off) compose exec -T app timekeeper two-factor-off "${2:?Usage: timekeeper two-factor-off EMAIL}" ;;
+  reset-password) compose exec -T app bookings reset-password --email "${2:?Usage: bookings reset-password EMAIL}" ;;
+  two-factor-off) compose exec -T app bookings two-factor-off "${2:?Usage: bookings two-factor-off EMAIL}" ;;
   uninstall) uninstall ;;
-  version) compose exec -T app python -c "import studioapps.timekeeper as t; print(t.__version__)" ;;
+  version) compose exec -T app python -c "import studioapps.bookings as t; print(t.__version__)" ;;
   help|--help|-h) usage ;;
   *) usage; exit 1 ;;
 esac
@@ -507,17 +527,17 @@ EOF
 # ---------------------------------------------------------------------------
 
 start() {
-  step "Starting Timekeeper"
+  step "Starting Bookings"
   if [ "$DRY_RUN" -eq 1 ]; then say "${dim}(dry run: would run docker compose pull and up)${reset}"; return; fi
   (cd "$DIR" && docker compose pull --quiet --ignore-pull-failures && docker compose up -d --remove-orphans) \
     || die "Starting failed. See: cd $DIR && docker compose logs"
-  ok "Timekeeper is running"
+  ok "Bookings is running"
 }
 
 wait_for_https() {
   [ "$DRY_RUN" -eq 1 ] && return
   say "Waiting for the HTTPS certificate (usually under a minute)..."
-  local i tries=${TIMEKEEPER_HTTPS_WAIT:-60}  # install/server-test.sh checks for itself
+  local i tries=${BOOKINGS_HTTPS_WAIT:-60}  # install/server-test.sh checks for itself
   for i in $(seq 1 "$tries"); do
     if curl -fsS --max-time 5 "https://$DOMAIN/api/v1/health" >/dev/null 2>&1; then
       ok "Running at https://$DOMAIN"
@@ -526,13 +546,13 @@ wait_for_https() {
     sleep 3
     [ $((i % 10)) -eq 0 ] && say "${dim}still waiting...${reset}"
   done
-  warn "Timekeeper started, but https://$DOMAIN isn't answering yet."
+  warn "Bookings started, but https://$DOMAIN isn't answering yet."
   say "Check the domain's A record, and that ports 80 and 443 are open in your provider's firewall."
-  say "Then see what the shared Caddy says: timekeeper logs caddy"
+  say "Then see what the shared Caddy says: bookings logs caddy"
 }
 
 finish() {
-  printf '\n%sTimekeeper is installed.%s\n\n' "$bold" "$reset"
+  printf '\n%sBookings is installed.%s\n\n' "$bold" "$reset"
   if [ "$EXISTING" -eq 1 ]; then
     say "  Open ${bold}https://$DOMAIN${reset} and log in as usual."
   else
@@ -540,7 +560,7 @@ finish() {
     say "  the first person to open it becomes the owner."
   fi
   say ""
-  say "  Useful commands:  timekeeper status | logs | update | backup"
+  say "  Useful commands:  bookings status | logs | update | backup"
   say "  Your data:        $DIR/data   (backed up daily to $DIR/backups)"
   say "  The shared Caddy: studioapps sites   (other Studio apps can now join this server)"
   say ""
@@ -548,8 +568,9 @@ finish() {
 
 main() {
   parse_args "$@"
+  move_old_install
   load_existing
-  printf '%sTimekeeper installer%s\n' "$bold" "$reset"
+  printf '%sBookings installer%s\n' "$bold" "$reset"
   check_system
   check_internet
   choose_domain

@@ -1,5 +1,5 @@
 /**
- * Timekeeper ·
+ * Bookings ·
  * web/src/settings/Organisation.tsx
  *
  * The organisation's name, default time zone and the look of its booking pages.

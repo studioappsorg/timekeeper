@@ -1,4 +1,4 @@
-/* Timekeeper web app, on top of the kit's ui.css and app.css. Colours come from --ui-* tokens, switched by [data-theme]. */
+/* Bookings web app, on top of the kit's ui.css and app.css. Colours come from --ui-* tokens, switched by [data-theme]. */
 
 :root {
   /* Light: warm linen. */
@@ -402,7 +402,7 @@ textarea.code {
   * { scrollbar-width: thin; scrollbar-color: var(--ui-scrollbar) transparent; }
 }
 
-/* ---- Timekeeper ----------------------------------------------------- */
+/* ---- Bookings ----------------------------------------------------- */
 
 .brand__mark { color: var(--ui-accent); }
 .link-button { background: none; border: 0; color: var(--ui-accent); cursor: pointer; padding: 0; font-weight: 600; }

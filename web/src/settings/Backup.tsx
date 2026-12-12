@@ -1,5 +1,5 @@
 /**
- * Timekeeper ·
+ * Bookings ·
  * web/src/settings/Backup.tsx
  *
  * Your data: download a complete copy, or bookings and customers for a spreadsheet.
@@ -17,7 +17,7 @@ export function BackupTab() {
       <h2>Backup and export</h2>
       <p class="muted">
         The server also keeps a daily backup (two weeks of them) if you installed with the one-line installer:
-        <code> timekeeper backup</code> and <code>timekeeper restore</code> on the server.
+        <code> bookings backup</code> and <code>bookings restore</code> on the server.
       </p>
       <ul class="plain-list">
         <li><span><strong>Everything</strong><div class="muted small">The whole database, as a SQLite file.</div></span>
