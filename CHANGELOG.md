@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.21.0
+
+- **The Demo module's sample business** (StudioHub 0.10.1 and the Demo module): Bookings loads
+  Swan River Yoga's team, rooms, classes and weekly timetable, the last 12 weeks of classes with
+  who came, the next 4 weeks as booked so far, and some one-to-one bookings, when StudioHub asks
+  (`GET` and `POST /_studio/accounts/{account}/demo[/load]`, format 1 from studioappsorg/demo
+  `docs/formats/bookings.md`). Loaded sessions are tied to their timetable dates, so the timetable
+  carries on from them without making any twice. Instructors who don't sign in to StudioHub are
+  team members who can be booked. Only into an empty account, or in place of the sample data on a
+  reset. Nobody is emailed about what's loaded.
+
 ## 0.20.1
 
 - **Fixed: Bookings wouldn't start behind StudioHub** where Timekeeper had been installed. On
