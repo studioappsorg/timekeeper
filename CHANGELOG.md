@@ -18,6 +18,9 @@
 - **For one more release:** `TIMEKEEPER_*` variables are still read when the `BOOKINGS_*` one
   isn't set (with a warning), webhooks carry `X-Timekeeper-Signature` as well as
   `X-Bookings-Signature`, and embed snippets with `data-timekeeper` still work.
+- **Fixed for the new name:** behind StudioHub the app is at `/bookings` and its week view is
+  `/bookings` too, so `/bookings/bookings` bounced back to the start. Paths are now taken off the
+  front once only. The API docs (`/api/docs`) still find their file under the app's path.
 
 ## 0.16.3
 

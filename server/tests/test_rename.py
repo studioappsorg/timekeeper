@@ -56,3 +56,18 @@ def test_old_variables_still_work(monkeypatch: pytest.MonkeyPatch, tmp_path: Pat
     settings = Settings.from_env()
     assert settings.data_dir == tmp_path and settings.base_url == "https://book.example.com"
     assert settings.account == "studio"  # the new name wins
+
+
+def test_the_team_page_named_like_the_app(tmp_path: Path) -> None:
+    """Behind the hub the app is at /bookings and its own week view is /bookings too:
+    /bookings/bookings must open the page, not bounce to the start."""
+    from fastapi.testclient import TestClient
+
+    from studioapps.bookings.app import create_app
+
+    app = create_app(Settings(data_dir=tmp_path, hosted=True, base_path="/bookings", worker=False))
+    with TestClient(app, base_url="https://acme.getstudioapps.com", follow_redirects=False) as client:
+        assert client.get("/bookings/bookings").status_code != 307
+        assert client.get("/bookings/bookings/new").status_code != 307
+        docs = client.get("/bookings/api/docs")
+        assert docs.status_code == 200 and "/bookings/api/v1/openapi.json" in docs.text

@@ -16,6 +16,8 @@ from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 
 from fastapi import APIRouter, FastAPI, Request, Response
+from fastapi.openapi.docs import get_swagger_ui_html
+from fastapi.responses import HTMLResponse
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from . import __version__, errors, hub, tenancy, web
@@ -74,7 +76,9 @@ class BasePath:
         if scope["type"] in ("http", "websocket") and self.base:
             path: str = scope["path"]
             if path == self.base or path.startswith(self.base + "/"):
-                scope = {**scope, "path": path[len(self.base) :] or "/", "root_path": self.base}
+                # No root_path: Starlette would take it off the front again, so the team's own
+                # /bookings page behind the hub's /bookings would come out as "".
+                scope = {**scope, "path": path[len(self.base) :] or "/"}
             elif scope["type"] == "http" and path != "/api/v1/health" and not path.startswith("/_studio"):
                 response = Response(status_code=307, headers={"Location": self.base + "/"})
                 await response(scope, receive, send)
@@ -113,9 +117,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         summary="Appointment booking for Studio Apps.",
         lifespan=lifespan,
         openapi_url="/api/v1/openapi.json",
-        docs_url="/api/docs",
+        docs_url=None,  # below: it needs the base path, which isn't in the request's root_path
         redoc_url=None,
     )
+
+    @app.get("/api/docs", include_in_schema=False)
+    def api_docs() -> HTMLResponse:
+        return get_swagger_ui_html(openapi_url=settings.base_path + "/api/v1/openapi.json", title="Bookings API")
+
     app.state.settings = settings
     app.state.login_throttle = LoginThrottle()
     app.state.booking_throttle = public.booking_throttle()
