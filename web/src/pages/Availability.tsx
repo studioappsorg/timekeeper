@@ -1,5 +1,5 @@
 /**
- * Timekeeper ·
+ * Bookings ·
  * web/src/pages/Availability.tsx
  *
  * When you can be booked: your weekly hours (and other schedules), dates with different hours,

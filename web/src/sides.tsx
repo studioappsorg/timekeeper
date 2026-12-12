@@ -1,5 +1,5 @@
 /**
- * Timekeeper ·
+ * Bookings ·
  * web/src/sides.tsx
  *
  * The panels beside every screen. Left: what to do next, and who's coming. Right: how to do what
@@ -150,7 +150,7 @@ const HELP: Array<[screen: RegExp, help: Help]> = [
   [/^\/availability\/limit/, { good: ['Once you reach it, that day shows as full.', 'Leave it empty for no limit.'] }],
   [/^\/availability\/calendars/, {
     steps: ['In Google or Outlook, find your calendar’s secret address.', 'Press Connect a calendar.', 'Paste the address.'],
-    good: ['Then no one can book over your other appointments.', 'Timekeeper only reads the times.'],
+    good: ['Then no one can book over your other appointments.', 'Bookings only reads the times.'],
   }],
   [/^\/availability\/feed/, {
     steps: ['Press Copy.', 'In your calendar app, choose to add a calendar from an address.', 'Paste it.'],
@@ -182,7 +182,7 @@ const HELP: Array<[screen: RegExp, help: Help]> = [
     steps: ['Fill in the details from your email provider.', 'Press Save email settings.', 'Press Send test.'],
     good: ['You only do this once.', 'If someone looks after your email, they can help with this page.'],
   }],
-  [/^\/settings\/unsent/, { good: ['Timekeeper keeps trying for about a day.'] }],
+  [/^\/settings\/unsent/, { good: ['Bookings keeps trying for about a day.'] }],
   [/^\/settings\/messages/, {
     steps: ['Find the email you want to change.', 'Press Edit and change the words.', 'Press Save.'],
     good: ['The standard words are fine for most people.'],

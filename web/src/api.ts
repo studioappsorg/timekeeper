@@ -1,8 +1,8 @@
 /**
- * Timekeeper ·
+ * Bookings ·
  * web/src/api.ts
  *
- * Talking to the Timekeeper API from the browser, and the shapes it returns.
+ * Talking to the Bookings API from the browser, and the shapes it returns.
  *
  * The session cookie travels automatically. Every change also carries the session's CSRF
  * token, which the server checks so other websites can't act on someone's behalf. Errors

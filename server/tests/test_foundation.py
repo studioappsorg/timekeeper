@@ -1,5 +1,5 @@
 """
-Timekeeper ·
+Bookings ·
 server/tests/test_foundation.py
 
 Tests (0.1–0.2): the account's database and its migrations, first-run setup, login and
@@ -18,7 +18,7 @@ from pathlib import Path
 
 from fastapi.testclient import TestClient
 
-from studioapps.timekeeper.config import Settings
+from studioapps.bookings.config import Settings
 
 from .conftest import PASSWORD, FakeSMTP, body_of, log_in, sign_up
 
@@ -29,7 +29,7 @@ def test_health(client: TestClient) -> None:
 
 def test_the_account_lives_in_its_own_folder(client: TestClient, settings: Settings) -> None:
     assert settings.database_path("main").exists()
-    assert settings.database_path("main") == settings.data_dir / "main" / "timekeeper" / "timekeeper.db"
+    assert settings.database_path("main") == settings.data_dir / "main" / "bookings" / "bookings.db"
 
 
 def test_setup_once_then_login(client: TestClient) -> None:
@@ -186,8 +186,8 @@ def test_audit_log_records_changes(client: TestClient, owner: dict[str, str]) ->
 def test_a_source_checkout_finds_its_web_app() -> None:
     """From a checkout, the server serves web/dist at the top of the repository (and F5's
     watcher builds web/), however deep the package sits."""
-    from studioapps.timekeeper import devweb
-    from studioapps.timekeeper.config import _REPO_WEB
+    from studioapps.bookings import devweb
+    from studioapps.bookings.config import _REPO_WEB
 
     root = Path(__file__).resolve().parents[2]
     assert root / "web" / "dist" == _REPO_WEB

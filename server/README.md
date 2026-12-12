@@ -1,6 +1,6 @@
-# Timekeeper server
+# Bookings server
 
-The API (FastAPI), the background worker and the command line, in `timekeeper/`:
+The API (FastAPI), the background worker and the command line, in `bookings/`:
 
 | | |
 |---|---|
@@ -17,6 +17,6 @@ The API (FastAPI), the background worker and the command line, in `timekeeper/`:
 
 ```sh
 pip install -e ".[dev]"
-timekeeper serve --port 8120
+bookings serve --port 8120
 pytest -q
 ```

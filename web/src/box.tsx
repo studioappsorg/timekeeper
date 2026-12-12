@@ -1,5 +1,5 @@
 /**
- * Timekeeper ·
+ * Bookings ·
  * web/src/box.tsx
  *
  * Boxes over the page: a form to fill in, or a question before something that matters.

@@ -1,4 +1,4 @@
-# The Timekeeper API
+# The Bookings API
 
 Everything the web app does goes through the REST API at `/api/v1`. Interactive documentation is
 at `/api/docs` on your install, and the OpenAPI description at `/api/v1/openapi.json`.
@@ -64,13 +64,13 @@ in `data`; `event`, `sent_at` and `booking` are the body before 0.14, kept until
 Events: `booking.created`, `booking.requested`, `booking.approved`, `booking.declined`,
 `booking.rescheduled`, `booking.cancelled`, `booking.no_show` (and `booking.test` from *Test*).
 
-Check each message came from your install: `X-Timekeeper-Signature` is `sha256=` followed by
+Check each message came from your install: `X-Bookings-Signature` is `sha256=` followed by
 the HMAC-SHA256 of the raw body, keyed with the webhook's secret.
 
 ```python
 import hashlib, hmac
 expected = "sha256=" + hmac.new(secret.encode(), body, hashlib.sha256).hexdigest()
-assert hmac.compare_digest(expected, request.headers["X-Timekeeper-Signature"])
+assert hmac.compare_digest(expected, request.headers["X-Bookings-Signature"])
 ```
 
 Answer with any 2xx status. Anything else (or no answer in 10 seconds) is tried again after 1, 5
@@ -89,7 +89,7 @@ Behind StudioHub the same events go to the hub, and its automations can call two
 | `booking.cancel` | `booking_id`, `reason`, `notify` | `booking_id`, `status` |
 
 They follow the team's own rules (a time is never booked twice) and are for automations made by
-someone who's an owner in Timekeeper. Each is done once per `Idempotency-Key`, kept with the
+someone who's an owner in Bookings. Each is done once per `Idempotency-Key`, kept with the
 booking for 7 days. A time that's taken, or a booking already cancelled, is `422`.
 
 ### Ledger and FormStudio

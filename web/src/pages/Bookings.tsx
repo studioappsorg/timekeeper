@@ -1,5 +1,5 @@
 /**
- * Timekeeper ·
+ * Bookings ·
  * web/src/pages/Bookings.tsx
  *
  * The home screen: bookings as a week calendar or a list, with anything waiting for approval

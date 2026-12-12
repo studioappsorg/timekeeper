@@ -1,5 +1,5 @@
 /**
- * Timekeeper ·
+ * Bookings ·
  * web/src/public/Manage.tsx
  *
  * A customer's own booking, from the private link in their emails (and straight after

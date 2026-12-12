@@ -1,5 +1,5 @@
 {
-  // Press F5 ("Timekeeper"). The first time, it makes the Python environment and installs
+  // Press F5 ("Bookings"). The first time, it makes the Python environment and installs
   // the web app's packages (a minute or two); after that it starts in seconds. Everything shows
   // in the Debug Console and the browser opens when the server is ready.
   // The "Server (Python breakpoints)" configuration stops in Python breakpoints; use it once the
@@ -10,7 +10,7 @@
   "configurations": [
     {
       // F5. Works on a fresh copy: sets up what's needed, then runs the server and opens the browser.
-      "name": "Timekeeper",
+      "name": "Bookings",
       "type": "node",
       "request": "launch",
       "program": "${workspaceFolder}/scripts/dev.mjs",
@@ -28,17 +28,17 @@
       "name": "Server (Python breakpoints)",
       "type": "debugpy",
       "request": "launch",
-      "module": "studioapps.timekeeper.cli",
+      "module": "studioapps.bookings.cli",
       "args": ["serve", "--port", "8120"],
       "preLaunchTask": "setup: if needed",
       "python": "${workspaceFolder}/.venv/bin/python",
       "windows": { "python": "${workspaceFolder}\\.venv\\Scripts\\python.exe" },
       "cwd": "${workspaceFolder}",
       "env": {
-        "TIMEKEEPER_DATA_DIR": "${workspaceFolder}/data",
-        "TIMEKEEPER_BASE_URL": "http://localhost:8120",
+        "BOOKINGS_DATA_DIR": "${workspaceFolder}/data",
+        "BOOKINGS_BASE_URL": "http://localhost:8120",
         // The server builds the web app and rebuilds it whenever you save.
-        "TIMEKEEPER_WEB_WATCH": "1"
+        "BOOKINGS_WEB_WATCH": "1"
       },
       "justMyCode": true,
       "console": "internalConsole",

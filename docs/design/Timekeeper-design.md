@@ -1,5 +1,7 @@
 # Timekeeper — Design Document
 
+> **Note (12 Dec 2026):** Timekeeper was renamed **Bookings** in 0.17.0. This document is kept as it was written; see `Bookings-rename-and-group-bookings.md`.
+
 **Studio Apps** · getstudioapps.com
 **Date:** 25 November 2026
 **Version:** 1.2 (revised to the Studio Apps approach; replaces "Architecture and Development Decisions" v1.0)

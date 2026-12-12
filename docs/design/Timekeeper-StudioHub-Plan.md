@@ -1,5 +1,7 @@
 # Timekeeper — repository and StudioHub module plan
 
+> **Note (12 Dec 2026):** Timekeeper was renamed **Bookings** in 0.17.0. This document is kept as it was written; see `Bookings-rename-and-group-bookings.md`.
+
 Version 0.5 · 4 Dec 2026 (renamed Booking → Timekeeper; T0–T4 done: 0.11.0 released and in the catalog)
 
 BookingStudio 1.0.0 was built on 25 Nov 2026, before the Dec renames, the shared Caddy

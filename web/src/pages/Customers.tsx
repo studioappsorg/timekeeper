@@ -1,5 +1,5 @@
 /**
- * Timekeeper ·
+ * Bookings ·
  * web/src/pages/Customers.tsx
  *
  * Everyone who has booked, and one customer's details, notes and bookings.

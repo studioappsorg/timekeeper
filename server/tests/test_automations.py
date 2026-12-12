@@ -1,4 +1,4 @@
-"""StudioHub automations (F6, contract 2): Timekeeper's actions, called by the hub signed and once
+"""StudioHub automations (F6, contract 2): Bookings' actions, called by the hub signed and once
 per Idempotency-Key (kept with the booking), and the run carried back as `caused_by`."""
 
 from __future__ import annotations
@@ -10,9 +10,9 @@ from typing import Any
 import httpx
 from fastapi.testclient import TestClient
 
-from studioapps.timekeeper import integrations
-from studioapps.timekeeper.config import Settings
-from studioapps.timekeeper.db import connect
+from studioapps.bookings import integrations
+from studioapps.bookings.config import Settings
+from studioapps.bookings.db import connect
 
 from .test_booking import CONSULT, at, next_monday
 from .test_hub import BASE, IDS, KEY, KID, _b64, app, behind, person  # noqa: F401  (fixtures)
@@ -22,7 +22,7 @@ ACTIONS = "/_studio/accounts/acme/actions"
 
 def signed(run: str = "run_01", automation: str = "Form answer to booking") -> dict[str, str]:
     issued = int(time.time())
-    claims = {"aud": "timekeeper", "iat": issued, "exp": issued + 120, "sub": "studiohub", "run": run,
+    claims = {"aud": "bookings", "iat": issued, "exp": issued + 120, "sub": "studiohub", "run": run,
               "automation": automation}  # fmt: skip
     parts = [
         _b64(json.dumps(p, separators=(",", ":")).encode())

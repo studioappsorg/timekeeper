@@ -1,8 +1,8 @@
 /**
- * Timekeeper ·
+ * Bookings ·
  * scripts/dev.mjs
  *
- * What F5 runs (the "Timekeeper" configuration in .vscode/launch.json).
+ * What F5 runs (the "Bookings" configuration in .vscode/launch.json).
  *
  * 1. scripts/dev_setup.py: makes .venv and installs packages, only when needed.
  * 2. Starts the server from .venv on port 8120; the server builds the web app and rebuilds it
@@ -24,7 +24,7 @@ import { fileURLToPath } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const windows = process.platform === 'win32';
-const port = process.env.TIMEKEEPER_PORT || '8120';
+const port = process.env.BOOKINGS_PORT || '8120';
 
 // A Python 3.12 or newer to make .venv with. macOS's own python3 is often older, so try the
 // versioned names and Homebrew's too.
@@ -43,7 +43,7 @@ function findPython() {
 const venvPython = join(root, '.venv', windows ? 'Scripts/python.exe' : 'bin/python');
 const python = existsSync(venvPython) ? [venvPython] : findPython();
 if (!python) {
-  console.error('Timekeeper needs Python 3.12 or newer, and none was found.\n'
+  console.error('Bookings needs Python 3.12 or newer, and none was found.\n'
     + (windows ? 'Install it from python.org, ticking "Add python.exe to PATH".'
                : 'Install it from python.org or with Homebrew (brew install python@3.13).')
     + '\nThen restart VS Code and press F5 again.');
@@ -54,16 +54,16 @@ console.log('Checking the setup …');
 const setup = spawnSync(python[0], [...python.slice(1), join(root, 'scripts', 'dev_setup.py')], { cwd: root, stdio: 'inherit' });
 if (setup.status !== 0) process.exit(setup.status ?? 1);
 
-const server = spawn(venvPython, ['-m', 'studioapps.timekeeper.cli', 'serve', '--port', port], {
+const server = spawn(venvPython, ['-m', 'studioapps.bookings.cli', 'serve', '--port', port], {
   cwd: root,
   stdio: ['pipe', 'inherit', 'inherit'],
   env: {
     ...process.env,
     PYTHONUNBUFFERED: '1',
-    TIMEKEEPER_DATA_DIR: process.env.TIMEKEEPER_DATA_DIR || join(root, 'data'),
-    TIMEKEEPER_BASE_URL: process.env.TIMEKEEPER_BASE_URL || `http://localhost:${port}`,
-    TIMEKEEPER_WEB_WATCH: '1',
-    TIMEKEEPER_EXIT_WITH_LAUNCHER: '1',
+    BOOKINGS_DATA_DIR: process.env.BOOKINGS_DATA_DIR || join(root, 'data'),
+    BOOKINGS_BASE_URL: process.env.BOOKINGS_BASE_URL || `http://localhost:${port}`,
+    BOOKINGS_WEB_WATCH: '1',
+    BOOKINGS_EXIT_WITH_LAUNCHER: '1',
   },
 });
 // The server stops when this pipe closes, which happens however this script ends.

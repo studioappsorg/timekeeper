@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.17.0
+
+**Timekeeper is now called Bookings.** Every Studio app is named for what it does, and
+"Timekeeper" sounded like tracking hours. Nothing else changes; group bookings come next.
+
+- The app, its emails and its help say **Bookings**. The command is `bookings`, the package
+  `studioapps.bookings`, the image `ghcr.io/studioappsorg/bookings`, and behind StudioHub or on
+  hosted it lives at `/bookings`.
+- **Your data moves by itself.** On start, `<data>/<account>/timekeeper/timekeeper.db` becomes
+  `<data>/<account>/bookings/bookings.db` (with its backups), and behind StudioHub the install's
+  secret key moves from `_apps/timekeeper` to `_apps/bookings`. A folder that's already there is
+  never overwritten.
+- **Installed with the installer?** Run the new one (`getstudioapps.com/bookings`). It stops
+  Timekeeper, moves `/opt/studioapps/timekeeper` to `/opt/studioapps/bookings`, swaps the
+  `timekeeper` command, daily backup and Caddy site for Bookings' ones, and keeps your domain.
+- **For one more release:** `TIMEKEEPER_*` variables are still read when the `BOOKINGS_*` one
+  isn't set (with a warning), webhooks carry `X-Timekeeper-Signature` as well as
+  `X-Bookings-Signature`, and embed snippets with `data-timekeeper` still work.
+- **Fixed for the new name:** behind StudioHub the app is at `/bookings` and its week view is
+  `/bookings` too, so `/bookings/bookings` bounced back to the start. Paths are now taken off the
+  front once only. The API docs (`/api/docs`) still find their file under the app's path.
+
 ## 0.16.3
 
 - **More answers** closes the How to panel on the way to Help.

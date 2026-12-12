@@ -1,4 +1,4 @@
-# Timekeeper
+# Bookings
 
 Appointment booking for small businesses and organisations, self-hosted. Part of
 [Studio Apps](https://getstudioapps.com): everything you need, nothing you don't.
@@ -22,53 +22,53 @@ Your team sees everything on a week calendar.
 On a fresh Ubuntu or Debian server, with a domain name pointing at it:
 
 ```sh
-curl -fsSL https://getstudioapps.com/timekeeper | sudo bash
+curl -fsSL https://getstudioapps.com/bookings | sudo bash
 ```
 
 The installer sets up Docker and the server's shared Caddy (which handles HTTPS for every Studio
-app on the server), runs Timekeeper behind it, and adds a `timekeeper` command for updates and
+app on the server), runs Bookings behind it, and adds a `bookings` command for updates and
 backups, and a daily backup. Open your address: the first person to sign up becomes the owner.
 See [install/README.md](install/README.md). To run it with the other Studio apps behind one
-sign-in, install [StudioHub](https://getstudioapps.com/hub) and add Timekeeper there.
+sign-in, install [StudioHub](https://getstudioapps.com/hub) and add Bookings there.
 
 ## Behind StudioHub
 
-Timekeeper can also run as one of the Studio Apps behind [StudioHub](https://getstudioapps.com/hub),
+Bookings can also run as one of the Studio Apps behind [StudioHub](https://getstudioapps.com/hub),
 which installs it from Account > Apps. StudioHub then signs people in, and its roles (Owner and
-Team member) are Timekeeper's. Set `STUDIO_HUB=on` and Timekeeper:
+Team member) are Bookings'. Set `STUDIO_HUB=on` and Bookings:
 
-- serves everything under `STUDIO_BASE_PATH` (`/timekeeper`), with StudioHub's bar on the team's
+- serves everything under `STUDIO_BASE_PATH` (`/bookings`), with StudioHub's bar on the team's
   pages (not on customers');
 - takes the account and person from the gateway's `X-Studio-*` headers, and believes them only
   from `STUDIO_GATEWAY_IPS`. Its own login, two-factor login, passwords and adding or removing
   people are off; people and roles are managed in StudioHub, and each person still sets their own
   booking address and time zone;
 - keeps each account's bookings in StudioHub's account folder,
-  `TIMEKEEPER_DATA_DIR/<account>/timekeeper/timekeeper.db`, and its secret key in
-  `TIMEKEEPER_DATA_DIR/_apps/timekeeper/`;
+  `BOOKINGS_DATA_DIR/<account>/bookings/bookings.db`, and its secret key in
+  `BOOKINGS_DATA_DIR/_apps/bookings/`;
 - lets customers' pages through with nobody signed in: booking pages (`/book/…`), the private
   links to move or cancel (`/manage/…`), `embed.js`, and calendar feeds. Its manifest lists them
   as `public_paths`, so the hub's gateway skips sign-in for them;
 - answers StudioHub at `/_studio/…` (manifest, health, provisioning, people, sync, stats, and
-  moving Timekeeper logins over), checking the hub's signed token against `STUDIO_HUB_URL`'s keys;
+  moving Bookings logins over), checking the hub's signed token against `STUDIO_HUB_URL`'s keys;
 - never calls the Studio apps' own network (`172.31.250.0/24`) for webhooks, calendars or
   Campaign; on a hosted hub, no private address at all.
 
 | Variable | Meaning |
 | --- | --- |
-| `STUDIO_HUB` | `on` behind StudioHub; otherwise Timekeeper runs on its own, exactly as before |
-| `STUDIO_BASE_PATH` | Where the hub serves it: `/timekeeper` |
+| `STUDIO_HUB` | `on` behind StudioHub; otherwise Bookings runs on its own, exactly as before |
+| `STUDIO_BASE_PATH` | Where the hub serves it: `/bookings` |
 | `STUDIO_GATEWAY_IPS` | The gateway's addresses, comma-separated (the shared Caddy: `172.31.250.2`) |
 | `STUDIO_HUB_URL` | The hub's internal address, e.g. `http://studiohub-app:8090` |
 | `STUDIO_APP_CREDENTIAL` | This install's credential for the hub's API |
-| `TIMEKEEPER_BASE_URL` | The address people use, path included; `{account}` on a hosted hub |
+| `BOOKINGS_BASE_URL` | The address people use, path included; `{account}` on a hosted hub |
 
-StudioHub sets all of these when it installs Timekeeper. API keys still work, each for its own
-account, through `/timekeeper/api/v1/`.
+StudioHub sets all of these when it installs Bookings. API keys still work, each for its own
+account, through `/bookings/api/v1/`.
 
 ## Develop
 
-Open the folder in VS Code and press **F5** (Run and Debug → Timekeeper). The first run makes
+Open the folder in VS Code and press **F5** (Run and Debug → Bookings). The first run makes
 the Python environment and installs the web app's packages; then the server starts on port 8120,
 rebuilds the web app as you save, and opens your browser. See [VS Code Setup.md](VS%20Code%20Setup.md).
 
@@ -84,5 +84,5 @@ Checks, as on GitHub: `cd server && ruff check . && mypy && pytest -q`, and
 
 ## Licence
 
-MIT. Timekeeper's scheduling engine is ported from [Cal.diy](https://github.com/calcom/cal.diy)
+MIT. Bookings' scheduling engine is ported from [Cal.diy](https://github.com/calcom/cal.diy)
 (MIT); see [NOTICE.md](NOTICE.md).

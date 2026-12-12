@@ -1,17 +1,17 @@
-# Timekeeper ·
+# Bookings ·
 # server/pyproject.toml
 #
 # The server's package:
 #
-# dependencies, the timekeeper command, and settings for ruff, mypy and pytest.
+# dependencies, the bookings command, and settings for ruff, mypy and pytest.
 #
 # Copyright (c) 2026 Gavin Melhuish
 # MIT License; see LICENSE in the project root.
 # SPDX-License-Identifier: MIT
 
 [project]
-name = "studioapps-timekeeper"
-version = "0.16.3"
+name = "studioapps-bookings"
+version = "0.17.0"
 description = "Appointment booking, self-hosted. Part of Studio Apps."
 readme = "README.md"
 license = "MIT"
@@ -34,18 +34,18 @@ dev = ["pytest>=8", "ruff>=0.6", "mypy>=1.11"]
 e2e = ["playwright>=1.45", "uvicorn>=0.30"]
 
 [project.scripts]
-timekeeper = "studioapps.timekeeper.cli:main"
+bookings = "studioapps.bookings.cli:main"
 
 [build-system]
 requires = ["setuptools>=69"]
 build-backend = "setuptools.build_meta"
 
 [tool.setuptools.packages.find]
-include = ["studioapps.timekeeper*"]
+include = ["studioapps.bookings*"]
 namespaces = true  # studioapps is shared by every Studio app: never add studioapps/__init__.py
 
 [tool.setuptools.package-data]
-"studioapps.timekeeper" = ["migrations/*.sql"]
+"studioapps.bookings" = ["migrations/*.sql"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
@@ -64,7 +64,7 @@ ignore = ["RUF001", "RUF002", "RUF003", "RUF012"]
 [tool.mypy]
 python_version = "3.12"
 strict = true
-packages = ["studioapps.timekeeper"]
+packages = ["studioapps.bookings"]
 explicit_package_bases = true
 mypy_path = "."
 

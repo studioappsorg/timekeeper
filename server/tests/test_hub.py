@@ -1,5 +1,5 @@
 """
-Timekeeper ·
+Bookings ·
 server/tests/test_hub.py
 
 Behind StudioHub: sign-in and the account come from the gateway, and only from it; each
@@ -26,10 +26,10 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 from fastapi.testclient import TestClient
 
-from studioapps.timekeeper import hub, people, tenancy
-from studioapps.timekeeper.app import create_app
-from studioapps.timekeeper.config import Settings
-from studioapps.timekeeper.db import connect, transaction
+from studioapps.bookings import hub, people, tenancy
+from studioapps.bookings.app import create_app
+from studioapps.bookings.config import Settings
+from studioapps.bookings.db import connect, transaction
 
 from .conftest import PASSWORD
 from .test_booking import CONSULT, at, next_monday
@@ -39,14 +39,14 @@ KID = "kid_test"
 CSRF = "hub-csrf-token"
 IDS = {"acme": "acc_01JACMEBAKERY0000000000000", "zenith": "acc_01JZENITHSHOP000000000000"}
 HUB_USERS: dict[str, Any] = {"users": []}
-BASE = "/timekeeper/api/v1"
+BASE = "/bookings/api/v1"
 
 
 def _b64(data: bytes) -> str:
     return base64.urlsafe_b64encode(data).rstrip(b"=").decode()
 
 
-def token(aud: str = "timekeeper", exp_in: int = 120, key: Ed25519PrivateKey = KEY) -> str:
+def token(aud: str = "bookings", exp_in: int = 120, key: Ed25519PrivateKey = KEY) -> str:
     """A token the way StudioHub signs its calls (studiohub/jws.py)."""
     issued = int(time.time())
     parts = [
@@ -99,16 +99,16 @@ def behind(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Settings:
         if url == "http://hub:8090/.well-known/jwks.json":
             return jwks
         assert credential == "shc_secret"
-        assert url == "http://hub:8090/_hub/api/apps/timekeeper/accounts/acme/users"
+        assert url == "http://hub:8090/_hub/api/apps/bookings/accounts/acme/users"
         return HUB_USERS
 
     monkeypatch.setattr(hub, "_get_json", fake_hub)
     monkeypatch.setattr(hub, "report_started", lambda settings: None)
     return Settings(
         data_dir=tmp_path / "data",
-        base_url="https://{account}.getstudioapps.test/timekeeper",
+        base_url="https://{account}.getstudioapps.test/bookings",
         hub=True,
-        base_path="/timekeeper",
+        base_path="/bookings",
         hub_url="http://hub:8090",
         app_credential="shc_secret",
         gateway_ips=("testclient",),
@@ -118,34 +118,34 @@ def behind(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Settings:
 
 @pytest.fixture
 def app(behind: Settings) -> Iterator[TestClient]:
-    with TestClient(create_app(behind), base_url="http://timekeeper-app:8080") as client:
+    with TestClient(create_app(behind), base_url="http://bookings-app:8080") as client:
         yield client
 
 
 def test_settings_from_the_hub(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     for name, value in {
         "STUDIO_HUB": "on",
-        "STUDIO_BASE_PATH": "/timekeeper",
+        "STUDIO_BASE_PATH": "/bookings",
         "STUDIO_GATEWAY_IPS": "172.31.250.2, 10.0.0.9",
         "STUDIO_HUB_URL": "http://studiohub-app:8090/",
         "STUDIO_APP_CREDENTIAL": "shc_x",
-        "TIMEKEEPER_BASE_URL": "https://studio.acme.test/timekeeper",
-        "TIMEKEEPER_HOSTED": "1",  # ignored: the hub decides
-        "TIMEKEEPER_DATA_DIR": str(tmp_path),
+        "BOOKINGS_BASE_URL": "https://studio.acme.test/bookings",
+        "BOOKINGS_HOSTED": "1",  # ignored: the hub decides
+        "BOOKINGS_DATA_DIR": str(tmp_path),
     }.items():
         monkeypatch.setenv(name, value)
     settings = Settings.from_env()
-    assert settings.hub and not settings.hosted and settings.base_path == "/timekeeper"
+    assert settings.hub and not settings.hosted and settings.base_path == "/bookings"
     assert settings.gateway_ips == ("172.31.250.2", "10.0.0.9")
     assert settings.hub_url == "http://studiohub-app:8090" and settings.app_credential == "shc_x"
     # Self-hosted, the hub's address; hosted, each account's own.
-    assert settings.public_url("acme") == "https://studio.acme.test/timekeeper"
-    assert settings.secret_path == tmp_path / "_apps" / "timekeeper" / "secret.key"
+    assert settings.public_url("acme") == "https://studio.acme.test/bookings"
+    assert settings.secret_path == tmp_path / "_apps" / "bookings" / "secret.key"
 
 
 def test_manifest_and_health(app: TestClient) -> None:
     found = app.get("/_studio/manifest").json()
-    assert found["slug"] == "timekeeper" and found["default_role"] == "user"
+    assert found["slug"] == "bookings" and found["default_role"] == "user"
     assert [r["id"] for r in found["roles"]] == ["owner", "user"]
     assert "/book/" in found["public_paths"] and "/book" not in found["public_paths"]
     assert not any("/bookings".startswith(p) for p in found["public_paths"])
@@ -176,7 +176,7 @@ def test_the_hubs_calls_are_signed(app: TestClient) -> None:
 def test_provisioning_makes_the_accounts_folder(app: TestClient, behind: Settings) -> None:
     app.post("/_studio/accounts/acme/provision", json={"account_id": IDS["acme"]}, headers=signed())
     path = behind.database_path("acme")
-    assert path == behind.data_dir / "acme" / "timekeeper" / "timekeeper.db" and path.exists()
+    assert path == behind.data_dir / "acme" / "bookings" / "bookings.db" and path.exists()
     conn = connect(path)
     try:
         org = conn.execute("SELECT value FROM settings WHERE key = 'organisation'").fetchone()
@@ -246,7 +246,7 @@ def test_customers_book_with_nobody_signed_in(app: TestClient, behind: Settings)
     manage = app.get(f"{BASE}/public/manage/{made.json()['token']}", headers=visitor())
     assert manage.status_code == 200
     # Links in emails point at the account's own address.
-    assert behind.public_url("acme") == "https://acme.getstudioapps.test/timekeeper"
+    assert behind.public_url("acme") == "https://acme.getstudioapps.test/bookings"
 
 
 def test_the_hub_manages_logins_and_people(app: TestClient) -> None:
@@ -344,9 +344,9 @@ def test_stats(app: TestClient) -> None:
 
 
 def asking(user: str, role: str) -> dict[str, str]:
-    """The hub's signed call for one person, with their hub id and role in Timekeeper."""
+    """The hub's signed call for one person, with their hub id and role in Bookings."""
     issued = int(time.time())
-    claims = {"aud": "timekeeper", "sub": "studiohub", "user": user, "role": role, "iat": issued, "exp": issued + 120}
+    claims = {"aud": "bookings", "sub": "studiohub", "user": user, "role": role, "iat": issued, "exp": issued + 120}
     parts = [
         _b64(json.dumps(p, separators=(",", ":")).encode())
         for p in ({"alg": "EdDSA", "typ": "JWT", "kid": KID}, claims)
@@ -360,8 +360,8 @@ def test_home_waiting_for_approval_and_activity(app: TestClient, behind: Setting
     and a team member's their own, and each booking change told to the hub from the outbox."""
     import httpx
 
-    from studioapps.timekeeper import integrations
-    from studioapps.timekeeper.db import connect
+    from studioapps.bookings import integrations
+    from studioapps.bookings.db import connect
 
     manifest = app.get("/_studio/manifest").json()
     assert manifest["contract"] == 2 and manifest["attention"] is True
@@ -383,7 +383,7 @@ def test_home_waiting_for_approval_and_activity(app: TestClient, behind: Setting
     path = "/_studio/accounts/acme/attention?user="
     owner = app.get(path + "usr_ada", headers=asking("usr_ada", "owner")).json()["items"]
     assert owner[0]["key"] == "waiting-for-approval" and owner[0]["count"] == 1
-    assert owner[0]["link"].startswith("/timekeeper/bookings/")
+    assert owner[0]["link"].startswith("/bookings/bookings/")
     assert app.get(path + "usr_ben", headers=asking("usr_ben", "user")).json() == {"items": []}
     assert app.get(path + "usr_ada", headers=asking("usr_ben", "owner")).status_code == 400
     assert app.get("/_studio/accounts/acme/stats", headers=signed()).json()["stats"]["waiting"] == 1
@@ -402,12 +402,12 @@ def test_home_waiting_for_approval_and_activity(app: TestClient, behind: Setting
     finally:
         conn.close()
     event = seen[0]
-    assert event["url"] == "http://hub:8090/_hub/api/apps/timekeeper/events" and event["auth"] == "Bearer shc_secret"
+    assert event["url"] == "http://hub:8090/_hub/api/apps/bookings/events" and event["auth"] == "Bearer shc_secret"
     assert (
         event["type"] == "booking.requested" and event["account"] == "acme" and event["id"] == f"booking-{item['id']}"
     )
     assert event["data"]["customer"]["name"] == "Cara Customer" and "10:00 AM" in event["data"]["when"]
-    assert event["link"] == f"/timekeeper/bookings/{event['data']['id']}"
+    assert event["link"] == f"/bookings/bookings/{event['data']['id']}"
 
 
 def test_a_settled_session_writes_nothing(app: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -435,10 +435,10 @@ def test_pages_know_theyre_behind_the_hub(behind: Settings, tmp_path: Path) -> N
     (web / "index.html").write_text("<!doctype html><html><head><title>T</title></head><body></body></html>")
     settings = Settings(**{**{f: getattr(behind, f) for f in behind.__slots__}, "web_dir": web})
     with TestClient(create_app(settings)) as client:
-        team = client.get("/timekeeper/bookings", headers=person()).text
+        team = client.get("/bookings/bookings", headers=person()).text
         assert "window.__HUB__=true" in team and '<script src="/_hub/bar.js" defer>' in team
-        assert '<base href="/timekeeper/">' in team
-        for path in ("/timekeeper/book/", "/timekeeper/book/ada/consultation", "/timekeeper/manage/abc"):
+        assert '<base href="/bookings/">' in team
+        for path in ("/bookings/book/", "/bookings/book/ada/consultation", "/bookings/manage/abc"):
             page = client.get(path, headers=visitor()).text
             assert "window.__HUB__=true" in page and "/_hub/bar.js" not in page, path
 
@@ -446,8 +446,8 @@ def test_pages_know_theyre_behind_the_hub(behind: Settings, tmp_path: Path) -> N
 def test_the_studio_network_is_never_called(behind: Settings) -> None:
     """Webhooks, calendars and Campaign can't be pointed at the hub, the shared Caddy or the
     other apps. On a hosted hub no private address is allowed; self-hosted, the office's are."""
-    from studioapps.timekeeper import netguard
-    from studioapps.timekeeper.errors import ProblemError
+    from studioapps.bookings import netguard
+    from studioapps.bookings.errors import ProblemError
 
     self_hosted = Settings(
         **{**{f: getattr(behind, f) for f in behind.__slots__}, "base_url": "https://studio.acme.test"}
@@ -461,7 +461,7 @@ def test_the_studio_network_is_never_called(behind: Settings) -> None:
 
 
 def test_no_stray_account_behind_the_hub(app: TestClient, behind: Settings) -> None:
-    from studioapps.timekeeper import worker
+    from studioapps.bookings import worker
 
     app.get(f"{BASE}/auth/status", headers=person())
     assert set(worker.run_once(behind)) == {"acme"}
@@ -471,7 +471,7 @@ def test_no_stray_account_behind_the_hub(app: TestClient, behind: Settings) -> N
 def test_visitors_are_known_by_their_own_address(app: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
     """Behind the gateway every request comes from it; the visitor's own address (for slowing
     down too many bookings) is the one the gateway forwards, and only the gateway's counts."""
-    import studioapps.timekeeper.api.public as public
+    import studioapps.bookings.api.public as public
 
     seen: list[str] = []
     real = public._client

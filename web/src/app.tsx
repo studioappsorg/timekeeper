@@ -1,5 +1,5 @@
 /**
- * Timekeeper ·
+ * Bookings ·
  * web/src/app.tsx
  *
  * Top level. Public pages (booking pages, manage links, password resets) need no login and
@@ -50,7 +50,7 @@ function SignedInApp() {
     api<AuthStatus>('/auth/status')
       .then((found) => {
         setStatus(found);
-        if (found.hub && !found.user) setState({ kind: 'error', message: 'Open Timekeeper from StudioHub.' });
+        if (found.hub && !found.user) setState({ kind: 'error', message: 'Open Bookings from StudioHub.' });
         else if (found.setup_required) setState({ kind: 'setup' });
         else if (found.user) signedIn(found.user);
         else setState({ kind: 'login', status: found });

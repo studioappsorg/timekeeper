@@ -1,5 +1,5 @@
 /**
- * Timekeeper ·
+ * Bookings ·
  * web/src/settings/Email.tsx
  *
  * Settings → Email (owner only):
@@ -186,7 +186,7 @@ export function SendingProblems() {
   return (
     <section class="card">
       <h2 class="card__title">Not sent yet</h2>
-      <p class="muted small">Timekeeper keeps trying for about a day before giving up.</p>
+      <p class="muted small">Bookings keeps trying for about a day before giving up.</p>
       <ul class="plain-list small">
         {problems.data.data.map((p) => (
           <li key={p.id}>

@@ -1,5 +1,5 @@
 """
-Timekeeper ·
+Bookings ·
 scripts/dev_setup.py
 
 Get a source checkout ready to run, and do nothing if it already is.
@@ -47,13 +47,13 @@ def run(cmd: list[str], cwd: Path) -> None:
 def python() -> None:
     if sys.version_info < (3, 12):
         sys.exit(
-            f"Timekeeper needs Python 3.12 or newer; this is {sys.version.split()[0]}.\n"
+            f"Bookings needs Python 3.12 or newer; this is {sys.version.split()[0]}.\n"
             "Install it from python.org (on Windows, tick 'Add python.exe to PATH') and press F5 again."
         )
     if not PYTHON.exists():
         print("Making the Python environment in .venv …", flush=True)
         venv.EnvBuilder(with_pip=True).create(VENV)
-    stamp = VENV / ".timekeeper-installed"
+    stamp = VENV / ".bookings-installed"
     pyproject = ROOT / "server" / "pyproject.toml"
     if stale(stamp, pyproject):
         print("Installing the server and its development tools …", flush=True)
@@ -66,7 +66,7 @@ def web() -> None:
     npm = shutil.which("npm")
     if not npm:
         sys.exit("Node.js isn't installed (npm wasn't found). Install Node 22 or newer from nodejs.org and press F5 again.")
-    stamp = ROOT / "web" / "node_modules" / ".timekeeper-installed"
+    stamp = ROOT / "web" / "node_modules" / ".bookings-installed"
     lock = ROOT / "web" / "package-lock.json"
     if stale(stamp, lock):
         print("Installing the web app's packages …", flush=True)

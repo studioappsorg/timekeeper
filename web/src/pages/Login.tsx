@@ -1,5 +1,5 @@
 /**
- * Timekeeper ·
+ * Bookings ·
  * web/src/pages/Login.tsx
  *
  * Logging in: email and password, then the emailed code when two-factor login is on.
@@ -54,7 +54,7 @@ export function Login({ status, onDone }: { status: AuthStatus; onDone: (session
         ) : (
           <p class="muted small">
             Locked out? Someone with access to the server can run{' '}
-            <code>timekeeper reset-password --email you@…</code>
+            <code>bookings reset-password --email you@…</code>
           </p>
         )}
       </form>

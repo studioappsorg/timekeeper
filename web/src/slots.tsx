@@ -1,5 +1,5 @@
 /**
- * Timekeeper ·
+ * Bookings ·
  * web/src/slots.tsx
  *
  * Choosing a time for a booking: a day, then one of its free times, or any time at all.

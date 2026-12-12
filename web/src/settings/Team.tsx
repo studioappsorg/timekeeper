@@ -1,5 +1,5 @@
 /**
- * Timekeeper ·
+ * Bookings ·
  * web/src/settings/Team.tsx
  *
  * The team: everyone who can sign in and be booked. The owner adds people, changes roles and

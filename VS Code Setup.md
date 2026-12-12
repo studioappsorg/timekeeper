@@ -1,6 +1,6 @@
 # VS Code Setup
 
-Running Timekeeper from source, for development.
+Running Bookings from source, for development.
 
 ## You need
 
@@ -10,7 +10,7 @@ Running Timekeeper from source, for development.
 
 ## Run it
 
-Open the folder in VS Code, go to **Run and Debug** and press **▶ Timekeeper** (or F5).
+Open the folder in VS Code, go to **Run and Debug** and press **▶ Bookings** (or F5).
 
 The first time, it makes the Python environment in `.venv` and installs the web app's packages
 (a minute or two). After that it starts in seconds. Everything appears in the Debug Console; the
@@ -18,7 +18,7 @@ server builds the web app, rebuilds it whenever you save, and your browser opens
 <http://localhost:8120>. Stop the debug session to stop the server. There's no second terminal.
 
 The first visit shows the setup screen: the login you create there is the owner. Your data is
-in `data/main/timekeeper/timekeeper.db`; delete the `data` folder to start again.
+in `data/main/bookings/bookings.db`; delete the `data` folder to start again.
 
 Port 8120 lets it run alongside Campaign (8080), Ledger (8090), AstrologyStudio (8100)
 and FormStudio (8110).
@@ -26,7 +26,7 @@ and FormStudio (8110).
 ### Python breakpoints
 
 Once the first F5 has made `.venv`, use **Server (Python breakpoints)** to stop at breakpoints in
-`server/studioapps/timekeeper`.
+`server/studioapps/bookings`.
 
 ### Email while developing
 
@@ -48,9 +48,9 @@ cd server && pytest -m e2e      # browser tests; needs Playwright and Chromium
 
 | Variable | Default | |
 |---|---|---|
-| `TIMEKEEPER_DATA_DIR` | `./data` | Every account's database, the secret key and backups |
-| `TIMEKEEPER_BASE_URL` | `http://localhost:8080` | The public address (links in emails) |
-| `TIMEKEEPER_ACCOUNT` | `main` | A self-hosted install's one account |
-| `TIMEKEEPER_HOSTED` | off | One install for many accounts (see docs/hosting.md) |
-| `TIMEKEEPER_WORKER` | `1` | `0` stops the background worker (emails, reminders, calendars) |
-| `TIMEKEEPER_PORT` | `8120` | F5's port |
+| `BOOKINGS_DATA_DIR` | `./data` | Every account's database, the secret key and backups |
+| `BOOKINGS_BASE_URL` | `http://localhost:8080` | The public address (links in emails) |
+| `BOOKINGS_ACCOUNT` | `main` | A self-hosted install's one account |
+| `BOOKINGS_HOSTED` | off | One install for many accounts (see docs/hosting.md) |
+| `BOOKINGS_WORKER` | `1` | `0` stops the background worker (emails, reminders, calendars) |
+| `BOOKINGS_PORT` | `8120` | F5's port |
