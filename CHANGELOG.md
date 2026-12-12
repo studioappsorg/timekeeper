@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.20.1
+
+- **Fixed: Bookings wouldn't start behind StudioHub** where Timekeeper had been installed. On
+  start it tried to move Timekeeper's old folder to its new name, but behind the hub that folder
+  belongs to Timekeeper's own server user, so it stopped with "permission denied" and the hub
+  removed it as unhealthy. Behind StudioHub it now leaves Timekeeper's folders alone (Bookings
+  starts with its own, empty data), and running on its own a folder it can't move is logged and
+  left where it is, never stopping the app.
+
 ## 0.20.0
 
 **Groups (G3): customers book places themselves.**

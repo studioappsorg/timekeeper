@@ -36,16 +36,25 @@ def test_a_new_folder_is_never_overwritten(tmp_path: Path) -> None:
     assert (tmp_path / "main" / "timekeeper").exists()
 
 
-def test_behind_the_hub_the_secret_key_moves_too(tmp_path: Path) -> None:
+def test_behind_the_hub_nothing_is_touched(tmp_path: Path) -> None:
+    """Behind StudioHub, Timekeeper's folders belong to its own server user: Bookings leaves them
+    alone (0.20.0 crashed here, so the hub never saw it healthy)."""
     (tmp_path / "_apps" / "timekeeper").mkdir(parents=True)
-    (tmp_path / "_apps" / "timekeeper" / "secret.key").write_text("key")
     (tmp_path / "acme" / "timekeeper").mkdir(parents=True)
     (tmp_path / "acme" / "timekeeper" / "timekeeper.db").write_text("db")
-    settings = Settings(data_dir=tmp_path, hub=True)
-    assert settings.move_old_folders() == ["acme"]
-    assert settings.secret_path.read_text() == "key"
-    assert settings.database_path("acme").read_text() == "db"
-    assert not (tmp_path / "_apps" / "bookings" / "timekeeper").exists()
+    assert Settings(data_dir=tmp_path, hub=True).move_old_folders() == []
+    assert (tmp_path / "acme" / "timekeeper" / "timekeeper.db").exists()
+
+
+def test_a_folder_it_cant_move_doesnt_stop_it(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    (tmp_path / "main" / "timekeeper").mkdir(parents=True)
+
+    def refuse(*_: object) -> None:
+        raise PermissionError(13, "Permission denied")
+
+    monkeypatch.setattr("studioapps.bookings.config.shutil.move", refuse)
+    assert Settings(data_dir=tmp_path).move_old_folders() == []
+    assert (tmp_path / "main" / "timekeeper").exists()
 
 
 def test_old_variables_still_work(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
