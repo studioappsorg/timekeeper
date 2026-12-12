@@ -24,7 +24,7 @@ from zoneinfo import ZoneInfo, available_timezones
 from fastapi import APIRouter, Query, Request, Response
 from pydantic import EmailStr, Field
 
-from .. import availability, bookings, engine, store
+from .. import availability, bookings, engine, sessions, store
 from ..db import parse_utc, utc_text
 from ..deps import Db
 from ..errors import ProblemError
@@ -112,7 +112,155 @@ def org_page(conn: Db) -> dict[str, Any]:
         types = _listed(conn, row["id"])
         if types:
             people.append({**_public_user(row), "types": types})
-    return {"organisation": _org(conn), "people": people}
+    return {"organisation": _org(conn), "people": people, "groups": _groups(conn)}
+
+
+# --------------------------------------------------------------------------- groups (classes)
+
+
+def _groups(conn: sqlite3.Connection) -> list[dict[str, Any]]:
+    """Groups customers can book: active and listed."""
+    rows = conn.execute(
+        "SELECT t.*, u.name AS user_name FROM booking_types t JOIN users u ON u.id = t.user_id"
+        " WHERE t.kind = 'group' AND t.active = 1 AND t.hidden = 0 ORDER BY t.name COLLATE NOCASE"
+    ).fetchall()
+    return [{**_public_type(r), "capacity": r["capacity"]} for r in rows]
+
+
+def _group(conn: sqlite3.Connection, slug: str) -> sqlite3.Row:
+    """A group by its address. Groups belong to the business, so the first active one wins."""
+    row = conn.execute(
+        "SELECT * FROM booking_types WHERE kind = 'group' AND active = 1 AND slug = ? ORDER BY created_at LIMIT 1",
+        (slug,),
+    ).fetchone()
+    if row is None:
+        raise ProblemError(404, "not-found", "We couldn't find that class", "It may have been removed.")
+    found: sqlite3.Row = row
+    return found
+
+
+def _public_session(row: sqlite3.Row, *, moment: datetime) -> dict[str, Any]:
+    start = parse_utc(row["start_utc"])
+    left = max(0, row["capacity"] - row["booked"])
+    return {
+        "id": row["id"],
+        "title": row["title"],
+        "type_slug": row["type_slug"],
+        "colour": row["colour"],
+        "start_utc": row["start_utc"],
+        "end_utc": row["end_utc"],
+        "with": row["user_name"],
+        "room": row["room_name"],
+        "places_left": left,
+        "full": left == 0,
+        # Booking opens `max_days_ahead` before and closes `min_notice` before the start.
+        "open": moment + timedelta(minutes=row["min_notice"])
+        <= start
+        <= moment + timedelta(days=row["max_days_ahead"]),
+    }
+
+
+@router.get("/classes", summary="Group sessions customers can book, by date in their zone")
+def classes(
+    conn: Db,
+    start: date,
+    days: Annotated[int, Query(ge=1, le=MAX_RANGE_DAYS)] = 7,
+    tz: Annotated[str, Query(max_length=64)] = "UTC",
+    group: Annotated[str | None, Query(max_length=60)] = None,
+) -> dict[str, Any]:
+    """Sessions of listed groups, a week (or up to six) at a time from `start`, with places
+    left. Sessions that have started, or that are further ahead than their group can be booked,
+    aren't shown; ones that have closed for booking are, marked `open: false`."""
+    zone = ZoneInfo(_zone(tz))
+    lo = max(datetime.combine(start, datetime.min.time(), zone).astimezone(UTC), datetime.now(UTC))
+    hi = datetime.combine(start + timedelta(days=days), datetime.min.time(), zone).astimezone(UTC)
+    moment = datetime.now(UTC)
+    rows = conn.execute(
+        "SELECT s.*, t.slug AS type_slug, t.colour, t.min_notice, t.max_days_ahead, u.name AS user_name,"
+        " r.name AS room_name,"
+        f" (SELECT COUNT(*) FROM bookings b WHERE b.session_id = s.id AND b.{sessions.HOLDS_PLACE}) AS booked"
+        " FROM group_sessions s JOIN booking_types t ON t.id = s.type_id JOIN users u ON u.id = s.user_id"
+        " LEFT JOIN rooms r ON r.id = s.room_id"
+        " WHERE s.status = 'scheduled' AND t.kind = 'group' AND t.active = 1 AND t.hidden = 0"
+        " AND s.start_utc >= ? AND s.start_utc < ? AND (? IS NULL OR t.slug = ?) ORDER BY s.start_utc",
+        (utc_text(lo), utc_text(hi), group, group),
+    ).fetchall()
+    by_day: dict[str, list[dict[str, Any]]] = {}
+    for row in rows:
+        if parse_utc(row["start_utc"]) > moment + timedelta(days=row["max_days_ahead"]):
+            continue
+        day = parse_utc(row["start_utc"]).astimezone(zone).date().isoformat()
+        by_day.setdefault(day, []).append(_public_session(row, moment=moment))
+    return {
+        "organisation": _org(conn),
+        "time_zone": str(zone),
+        "groups": _groups(conn),
+        "group": _public_type(_group(conn, group)) if group else None,
+        "days": by_day,
+    }
+
+
+def _bookable_session(conn: sqlite3.Connection, session_id: str) -> sqlite3.Row:
+    row = conn.execute(
+        "SELECT s.*, t.slug AS type_slug, t.colour, t.min_notice, t.max_days_ahead, u.name AS user_name,"
+        " r.name AS room_name,"
+        f" (SELECT COUNT(*) FROM bookings b WHERE b.session_id = s.id AND b.{sessions.HOLDS_PLACE}) AS booked"
+        " FROM group_sessions s JOIN booking_types t ON t.id = s.type_id JOIN users u ON u.id = s.user_id"
+        " LEFT JOIN rooms r ON r.id = s.room_id"
+        " WHERE s.id = ? AND s.status = 'scheduled' AND t.kind = 'group' AND t.active = 1",
+        (session_id,),
+    ).fetchone()
+    if row is None or parse_utc(row["start_utc"]) <= datetime.now(UTC):
+        raise ProblemError(404, "not-found", "We couldn't find that session", "It may have been cancelled.")
+    found: sqlite3.Row = row
+    return found
+
+
+@router.get("/sessions/{session_id}", summary="One group session, with its booking form")
+def session_page(session_id: str, conn: Db) -> dict[str, Any]:
+    row = _bookable_session(conn, session_id)
+    kind = conn.execute("SELECT * FROM booking_types WHERE id = ?", (row["type_id"],)).fetchone()
+    return {
+        **_public_session(row, moment=datetime.now(UTC)),
+        "group": _public_type(kind),
+        "organisation": _org(conn),
+    }
+
+
+class PlaceIn(Strict):
+    name: Annotated[str, Field(min_length=1, max_length=200)]
+    email: EmailStr
+    phone: Annotated[str, Field(max_length=40)] = ""
+    time_zone: Annotated[str, Field(max_length=64)] = "UTC"
+    answers: dict[str, Any] = {}
+    newsletter: bool = False
+    website: Annotated[str, Field(max_length=200)] = ""
+    """Left empty by people; bots fill it in (it's hidden on the page)."""
+
+
+@router.post("/sessions/{session_id}/book", status_code=201, summary="Book a place")
+def book_place(session_id: str, body: PlaceIn, request: Request, conn: Db) -> dict[str, Any]:
+    """Places are counted again before booking. 409 `session-full`: the last one just went."""
+    key = f"book:{_client(request)}"
+    throttle: LoginThrottle = request.app.state.booking_throttle
+    if throttle.blocked(key):
+        raise ProblemError(429, "too-many-bookings", "Too many bookings from here", "Please try again later.")
+    if body.website:
+        raise ProblemError(422, "rejected", "Your booking couldn't be made", None)
+    _bookable_session(conn, session_id)
+    throttle.failed(key)
+    zone = _zone(body.time_zone)
+    booking_id = sessions.add_place(
+        conn,
+        sessions.NewPlace(
+            session_id=session_id,
+            customer=bookings.CustomerIn(body.name, str(body.email), body.phone.strip(), zone),
+            answers=body.answers,
+            customer_tz=zone,
+            newsletter=body.newsletter,
+        ),
+    )
+    return _manage_view(conn, bookings.get(conn, booking_id))
 
 
 @router.get("/users/{slug}", summary="Someone's booking page")
@@ -240,6 +388,7 @@ def _manage_view(conn: sqlite3.Connection, booking: sqlite3.Row) -> dict[str, An
         "cant_cancel": bookings.customer_may_change(conn, booking, "cancel", moment),
         "cant_reschedule": bookings.customer_may_change(conn, booking, "reschedule", moment),
         "cancel_reason": booking["cancel_reason"],
+        "group": bool(booking["session_id"]),
     }
 
 

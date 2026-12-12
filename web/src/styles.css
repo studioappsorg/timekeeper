@@ -772,3 +772,27 @@ tr.is-link:hover td { background: var(--ui-surface-hover); }
 .timetable__entry:disabled { cursor: default; }
 .timetable__entry > * { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .timetable__entry.is-off { opacity: .55; }
+
+/* Customers' class timetable: a week, day by day, each session a row with places left. */
+.public__classes { display: flex; flex-direction: column; gap: 14px; }
+.public__classes-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; flex-wrap: wrap; }
+.public__classes-head h1 { margin: 2px 0 0; }
+.public__classes-nav { display: flex; align-items: center; gap: 8px; }
+.public__group-filter .chip { text-decoration: none; border-left: 3px solid var(--type-colour); }
+.public__days { display: flex; flex-direction: column; gap: 12px; }
+.public__day h2 { margin: 0 0 6px; font-size: 13px; text-transform: uppercase; letter-spacing: .05em; color: var(--ui-muted); }
+.public__day.is-empty { opacity: .7; }
+.public__session {
+  display: grid; grid-template-columns: 70px 1fr auto; align-items: center; gap: 12px; padding: 8px 12px; margin-bottom: 6px;
+  border-left: 3px solid var(--type-colour); border-radius: 8px; background: color-mix(in srgb, var(--type-colour) 8%, var(--ui-surface));
+}
+.public__session.is-off { opacity: .6; }
+.public__session-time { font-weight: 700; font-variant-numeric: tabular-nums; }
+.public__session-what { display: flex; flex-direction: column; min-width: 0; }
+.public__session-book { display: flex; align-items: center; gap: 10px; }
+.public__settings { display: flex; gap: 12px; flex-wrap: wrap; }
+.public__settings .field { flex: 1; min-width: 200px; }
+@media (max-width: 560px) {
+  .public__session { grid-template-columns: 56px 1fr; }
+  .public__session-book { grid-column: 1 / -1; justify-content: space-between; }
+}

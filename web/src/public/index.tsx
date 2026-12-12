@@ -23,6 +23,7 @@ import { usePref, oneOf } from '../prefs';
 import { Link, match } from '../router';
 import { browserZone, duration, formatDay, formatTime, dateIn, type Hours } from '../time';
 import { Button, Checkbox, Notice, useLoad, useSubmit } from '../ui';
+import { ClassesPage, SessionBooking } from './Classes';
 import { Manage } from './Manage';
 import { TimePicker } from './Picker';
 
@@ -62,6 +63,10 @@ export const embedded = new URLSearchParams(location.search).get('embed') === '1
 export function publicPage(path: string): JSX.Element | null {
   let found: Record<string, string> | null;
   if (path === '/book' || path === '/book/') return <OrgPage />;
+  // Classes first: their addresses would otherwise read as a person and a booking type.
+  if (path === '/book/classes') return <ClassesPage />;
+  if ((found = match('/book/classes/:group', path))) return <ClassesPage key={found.group} group={found.group!} />;
+  if ((found = match('/book/session/:id', path))) return <SessionBooking key={found.id} id={found.id!} />;
   if ((found = match('/book/:user', path))) return <UserPage key={found.user} slug={found.user!} />;
   if ((found = match('/book/:user/:type', path))) return <TypePage key={path} slug={found.user!} type={found.type!} />;
   if ((found = match('/manage/:token', path))) return <Manage key={found.token} token={found.token!} />;
@@ -125,14 +130,28 @@ export function Place({ kind, location, direction }: { kind: LocationKind; locat
 }
 
 function OrgPage() {
-  const [page] = useLoad(() => api<{ organisation: PublicOrg; people: Array<PublicUser & { types: PublicType[] }> }>('/public/page'));
+  const [page] = useLoad(() => api<{ organisation: PublicOrg; people: Array<PublicUser & { types: PublicType[] }>; groups: PublicType[] }>('/public/page'));
   if (page.state !== 'ready') return <Problem result={page} />;
-  const { organisation, people } = page.data;
+  const { organisation, people, groups } = page.data;
+  const suffix = embedded ? '?embed=1' : '';
   return (
     <PublicFrame org={organisation}>
       <div class="card public__card">
         <h1>Book with {organisation.name}</h1>
-        {people.length === 0 && <p class="muted">There's nothing to book at the moment.</p>}
+        {people.length === 0 && groups.length === 0 && <p class="muted">There's nothing to book at the moment.</p>}
+        {groups.length > 0 && (
+          <section class="public__person">
+            <h2>Classes</h2>
+            <ul class="public__types">
+              <li>
+                <Link href={`/book/classes${suffix}`}>
+                  <strong>See the timetable</strong>
+                  <span class="muted small">{groups.map((g) => g.name).join(', ')}</span>
+                </Link>
+              </li>
+            </ul>
+          </section>
+        )}
         {people.map((p) => (
           <section key={p.slug} class="public__person">
             <h2>{p.name}</h2>
@@ -306,7 +325,7 @@ function Details({ slug, type, kind, start, minutes, zone, onBooked, onTaken }: 
   );
 }
 
-function QuestionField({ question: q, value, onValue }: { question: Question; value: string | boolean | undefined; onValue: (v: string | boolean) => void }) {
+export function QuestionField({ question: q, value, onValue }: { question: Question; value: string | boolean | undefined; onValue: (v: string | boolean) => void }) {
   const id = `q-${q.id}`;
   const text = typeof value === 'string' ? value : '';
   const help = q.help ? <small class="muted">{q.help}</small> : null;

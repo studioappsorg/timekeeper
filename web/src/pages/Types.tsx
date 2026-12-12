@@ -81,12 +81,12 @@ export function Types({ open }: { open?: string }) {
                       {everyone && t.user_name && ` · ${t.user_name}`}
                     </p>
                     {!t.active ? <span class="badge">Switched off</span>
-                      : t.kind === 'group' ? <span class="muted small">Add its sessions under <Link href="/">Bookings</Link>.</span>
+                      : t.kind === 'group' ? <CopyText text={`${location.origin}${href(`/book/classes/${t.slug}`)}`} />
                       : <CopyText text={link} />}
                   </div>
                   <div class="row-actions">
                     <Link class="btn" href={`/types/${t.id}`}>Change</Link>
-                    {t.kind !== 'group' && <a class="btn" href={href(`/book/${slug}/${t.slug}`)} target="_blank" rel="noopener">View</a>}
+                    <a class="btn" href={href(t.kind === 'group' ? `/book/classes/${t.slug}` : `/book/${slug}/${t.slug}`)} target="_blank" rel="noopener">View</a>
                     <Button onClick={() => save(t, { active: !t.active })}>{t.active ? 'Switch off' : 'Switch on'}</Button>
                     <Button onClick={() => act(api<BookingType>(`/types/${t.id}/duplicate`, 'POST'))}>Make a copy</Button>
                   </div>

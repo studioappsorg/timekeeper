@@ -39,6 +39,8 @@ Errors follow RFC 9457 (`application/problem+json`): `type` ends with a short na
 | `POST /timetable/{id}/end` | `last_day`, or none to remove it |
 | `GET /rooms` | Rooms (`POST`, `PUT /rooms/{id}` and `DELETE` for owners) |
 | `GET /public/users/{person}/types/{type}/slots?start=&end=&tz=` | Free times (no key needed) |
+| `GET /public/classes?start=&days=&tz=&group=` | Group sessions customers can book, by date, with `places_left`, `full` and `open` (no key needed) |
+| `POST /public/sessions/{id}/book` | Book a place: `name`, `email`, `answers`; `409 session-full`, `too-late`, `too-early` |
 | `GET /customers?q=` | Customers |
 | `GET /export/bookings.csv` | Everything, as CSV |
 
