@@ -114,16 +114,23 @@ class Settings:
         return self.account_dir(account) / "bookings.db"
 
     def move_old_folders(self) -> list[str]:
-        """Move Timekeeper's folders to Bookings' names, once: the install's (behind StudioHub)
-        and each account's, renaming the database file in it. Returns the accounts moved."""
+        """Move Timekeeper's folders to Bookings' names, once, when the app runs on its own.
+        Returns the accounts moved.
+
+        Behind StudioHub it does nothing: there each app's folders belong to that app's own
+        server user, and the accounts' folders to the hub, so Bookings may not touch Timekeeper's.
+        It never stops the app starting: a folder it can't move is left where it is, and logged."""
         if self.hub:
-            old, new = self.data_dir / "_apps" / OLD_FOLDER, self.install_dir
-            if old.is_dir() and not new.exists():
-                shutil.move(old, new)
+            return []
         moved = []
-        if self.data_dir.is_dir():
-            for old in sorted(self.data_dir.glob(f"*/{OLD_FOLDER}")):
-                new = old.parent / APP_FOLDER
+        try:
+            found = sorted(self.data_dir.glob(f"*/{OLD_FOLDER}")) if self.data_dir.is_dir() else []
+        except OSError as error:
+            log.warning("Couldn't look for Timekeeper's folders in %s: %s", self.data_dir, error)
+            return []
+        for old in found:
+            new = old.parent / APP_FOLDER
+            try:
                 if not old.is_dir() or new.exists() or old.parent.name == "_apps":
                     continue
                 shutil.move(old, new)
@@ -131,8 +138,11 @@ class Settings:
                     db = new / f"{OLD_FOLDER}.db{suffix}"
                     if db.exists():
                         db.rename(new / f"{APP_FOLDER}.db{suffix}")
-                moved.append(old.parent.name)
-                log.warning("Moved %s to %s (Timekeeper is now Bookings)", old, new)
+            except OSError as error:
+                log.warning("Couldn't move %s to %s (Timekeeper is now Bookings): %s", old, new, error)
+                continue
+            moved.append(old.parent.name)
+            log.warning("Moved %s to %s (Timekeeper is now Bookings)", old, new)
         return moved
 
     def backup_dir(self, account: str) -> Path:
